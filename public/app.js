@@ -45,6 +45,8 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
+  appVersion: '1.2.1',
+  updateState: null,
   platforms: [],
   platformRules: {},
   accounts: [],
@@ -195,6 +197,8 @@ function switchView(viewName) {
 // ---- Bootstrap & SSE ----
 async function loadBootstrap() {
   const data = await api('/api/bootstrap');
+  state.appVersion = data.appVersion || state.appVersion;
+  state.updateState = data.updateState || state.updateState;
   state.platforms = data.platforms || [];
   state.platformRules = data.platformRules || {};
   state.accounts = data.accounts || [];
@@ -226,6 +230,15 @@ async function loadBootstrap() {
   }
 
   renderAll();
+  renderUpdateIndicators();
+
+  // 启动后延迟静默检查一次新版本（不打扰首屏加载）
+  if (state.settings.autoCheckUpdate !== false && !window.__litemediaAutoChecked) {
+    window.__litemediaAutoChecked = true;
+    setTimeout(() => {
+      checkForUpdates({ silent: true }).catch(() => {});
+    }, 4500);
+  }
 }
 
 function connectSSE() {
@@ -241,6 +254,18 @@ function connectSSE() {
   es.addEventListener('system:notice', (e) => {
     const { payload } = JSON.parse(e.data);
     toast(payload.message, payload.level || 'info');
+  });
+
+  es.addEventListener('update:status', (e) => {
+    const { payload } = JSON.parse(e.data);
+    state.updateState = payload;
+    renderUpdateIndicators();
+    renderUpdateModal();
+  });
+
+  es.addEventListener('update:open-modal', (e) => {
+    const { payload } = JSON.parse(e.data);
+    openUpdateModal(Boolean(payload?.triggerCheck));
   });
 
   es.addEventListener('account:updated', (e) => {
@@ -1109,6 +1134,7 @@ function renderSettings() {
   document.getElementById('set-keep-open-error').checked = Boolean(s.keepBrowserOpenOnError);
   document.getElementById('set-scheduler-enabled').checked = Boolean(s.schedulerEnabled);
   document.getElementById('set-headless-check').checked = Boolean(s.headlessCheck);
+  document.getElementById('set-auto-check-update').checked = s.autoCheckUpdate !== false;
   document.getElementById('set-tag-presets').value = (s.tagPresets || []).join(', ');
   document.getElementById('set-ai-url').value = ai.baseUrl || 'https://api.deepseek.com/v1';
   document.getElementById('set-ai-model').value = ai.model || 'deepseek-chat';
@@ -1151,7 +1177,144 @@ function renderSettings() {
 
   if (state.view === 'settings') {
     refreshCacheStats();
+    renderUpdateIndicators();
   }
+}
+
+// ---- Auto Update UI ----
+function renderUpdateIndicators() {
+  const u = state.updateState;
+  const ver = u?.currentVersion || state.appVersion || '1.2.1';
+  const sidebarVer = document.getElementById('sidebar-version-label');
+  const settingsVer = document.getElementById('settings-current-version');
+  const sidebarBtn = document.getElementById('btn-sidebar-check-update');
+  const settingsSummary = document.getElementById('settings-update-summary');
+
+  if (sidebarVer) sidebarVer.textContent = `v${ver}`;
+  if (settingsVer) settingsVer.textContent = `当前 v${ver}`;
+
+  if (sidebarBtn) {
+    if (u?.status === 'downloading') {
+      sidebarBtn.classList.add('has-update');
+      sidebarBtn.textContent = `下载中 ${u.percent || 0}%`;
+    } else if (u?.status === 'downloaded' && u.hasUpdate) {
+      sidebarBtn.classList.add('has-update');
+      sidebarBtn.textContent = `安装 v${u.latestVersion}`;
+    } else if (u?.hasUpdate) {
+      sidebarBtn.classList.add('has-update');
+      sidebarBtn.textContent = `新版本 v${u.latestVersion}`;
+    } else {
+      sidebarBtn.classList.remove('has-update');
+      sidebarBtn.textContent = '检查更新';
+    }
+  }
+
+  if (settingsSummary && u) {
+    if (u.status === 'downloaded' && u.hasUpdate) {
+      settingsSummary.textContent = `已下载新版本 v${u.latestVersion} 安装包，点击“检查更新”即可一键安装并重启升级。`;
+    } else if (u.hasUpdate) {
+      settingsSummary.textContent = `发现新版本 v${u.latestVersion}（当前 v${ver}），点击“检查更新”查看更新说明并一键升级。`;
+    } else if (u.status === 'up_to_date') {
+      settingsSummary.textContent = `当前 v${ver} 已是 GitHub Releases 最新版本（上次检查：${fmtTime(u.checkedAt)}）。`;
+    }
+  }
+}
+
+function renderUpdateModal() {
+  const modal = document.getElementById('update-modal');
+  if (!modal || modal.style.display === 'none') return;
+  const u = state.updateState || { status: 'idle', currentVersion: state.appVersion };
+  const ver = u.currentVersion || state.appVersion || '1.2.1';
+
+  const badge = document.getElementById('update-version-badge');
+  const pubAt = document.getElementById('update-published-at');
+  const banner = document.getElementById('update-status-banner');
+  const notes = document.getElementById('update-release-notes');
+  const progWrap = document.getElementById('update-progress-wrap');
+  const progBar = document.getElementById('update-progress-bar');
+  const progText = document.getElementById('update-progress-text');
+  const btnRecheck = document.getElementById('btn-update-recheck');
+  const btnDownload = document.getElementById('btn-update-download');
+  const btnInstall = document.getElementById('btn-update-install');
+
+  badge.textContent = u.hasUpdate ? `当前 v${ver} → 最新 v${u.latestVersion}` : `当前版本 v${ver}`;
+  pubAt.textContent = u.publishedAt ? `发布于 ${fmtTime(u.publishedAt)}` : '';
+
+  banner.className = 'update-status-banner';
+  progWrap.style.display = 'none';
+  btnDownload.style.display = 'none';
+  btnInstall.style.display = 'none';
+  btnRecheck.disabled = u.status === 'checking' || u.status === 'downloading';
+
+  if (u.status === 'checking') {
+    banner.classList.add('info');
+    banner.textContent = '正在连接 GitHub Releases 检查最新版本，请稍候...';
+  } else if (u.status === 'up_to_date') {
+    banner.classList.add('success');
+    banner.textContent = `你当前使用的 v${ver} 已经是最新版本，无需更新。`;
+  } else if (u.status === 'available') {
+    banner.classList.add('info');
+    const sizeTip = u.asset?.sizeMB ? `（安装包约 ${u.asset.sizeMB} MB）` : '';
+    banner.textContent = `发现新版本 ${u.releaseName || `v${u.latestVersion}`}${sizeTip}！更新不会清除你的账号与草稿数据。`;
+    if (u.asset?.downloadUrl) {
+      btnDownload.style.display = 'inline-flex';
+      btnDownload.disabled = false;
+    }
+  } else if (u.status === 'downloading') {
+    banner.classList.add('info');
+    banner.textContent = `正在后台高速下载 ${u.asset?.name || `v${u.latestVersion}`} 安装包...`;
+    progWrap.style.display = 'block';
+    progBar.style.width = `${u.percent || 0}%`;
+    progText.textContent = `已下载 ${u.downloadedMB || 0} MB / ${u.totalMB || u.asset?.sizeMB || '?'} MB (${u.percent || 0}%)`;
+  } else if (u.status === 'downloaded') {
+    banner.classList.add('success');
+    banner.textContent = `v${u.latestVersion} 安装包已下载完成！点击下方按钮将自动启动安装向导并关闭当前窗口。`;
+    progWrap.style.display = 'block';
+    progBar.style.width = '100%';
+    progText.textContent = `下载完成：${u.asset?.name || ''}`;
+    btnInstall.style.display = 'inline-flex';
+  } else if (u.status === 'error') {
+    banner.classList.add('error');
+    banner.textContent = u.error || '检查更新失败，请稍后重试或前往 GitHub 手动下载。';
+  } else {
+    banner.textContent = '点击“重新检查”获取最新版本信息。';
+  }
+
+  if (u.releaseNotes) {
+    notes.style.display = 'block';
+    notes.textContent = u.releaseNotes;
+  } else {
+    notes.style.display = 'none';
+  }
+}
+
+async function checkForUpdates({ silent = false } = {}) {
+  try {
+    const res = await api('/api/system/check-update', { method: 'POST' });
+    state.updateState = res;
+    renderUpdateIndicators();
+    renderUpdateModal();
+    if (silent && res.hasUpdate) {
+      toast(`发现轻媒助手新版本 v${res.latestVersion}！点击左下角“新版本”即可一键更新`, 'info');
+    }
+    return res;
+  } catch (err) {
+    if (!silent) toast(err.message, 'error');
+    return null;
+  }
+}
+
+function openUpdateModal(triggerCheck = true) {
+  const modal = document.getElementById('update-modal');
+  modal.style.display = 'flex';
+  renderUpdateModal();
+  if (triggerCheck && state.updateState?.status !== 'downloading') {
+    checkForUpdates({ silent: false });
+  }
+}
+
+function closeUpdateModal() {
+  document.getElementById('update-modal').style.display = 'none';
 }
 
 async function refreshCacheStats() {
@@ -1170,6 +1333,8 @@ function openAccountModal(account = null, presetPlatform = 'douyin') {
   const isEdit = Boolean(account);
   document.getElementById('account-modal-title').textContent = isEdit ? '编辑账号信息' : '添加平台账号';
   document.getElementById('modal-account-id').value = isEdit ? account.id : '';
+  document.getElementById('modal-account-nickname-group').style.display = isEdit ? 'block' : 'none';
+  document.getElementById('modal-account-nickname').value = isEdit ? account.nickname || '' : '';
   document.getElementById('modal-account-remark').value = isEdit ? account.remark : '';
   document.getElementById('modal-account-group').value = isEdit ? account.group || '默认分组' : '默认分组';
   document.getElementById('modal-account-proxy').value = isEdit ? account.proxy || '' : '';
@@ -1649,6 +1814,7 @@ function bindEvents() {
   document.getElementById('account-modal-cancel').addEventListener('click', closeAccountModal);
   document.getElementById('account-modal-save').addEventListener('click', async () => {
     const id = document.getElementById('modal-account-id').value;
+    const nickname = document.getElementById('modal-account-nickname').value.trim();
     const remark = document.getElementById('modal-account-remark').value.trim();
     const group = document.getElementById('modal-account-group').value.trim() || '默认分组';
     const proxy = document.getElementById('modal-account-proxy').value.trim();
@@ -1656,7 +1822,7 @@ function bindEvents() {
       if (id) {
         await api(`/api/accounts/${id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ remark, group, proxy })
+          body: JSON.stringify({ nickname, remark, group, proxy })
         });
         toast('账号信息已更新', 'success');
       } else {
@@ -2561,6 +2727,7 @@ function bindEvents() {
       keepBrowserOpenOnError: document.getElementById('set-keep-open-error').checked,
       schedulerEnabled: document.getElementById('set-scheduler-enabled').checked,
       headlessCheck: document.getElementById('set-headless-check').checked,
+      autoCheckUpdate: document.getElementById('set-auto-check-update').checked,
       tagPresets,
       aiConfig: {
         baseUrl: document.getElementById('set-ai-url').value.trim(),
@@ -2575,6 +2742,39 @@ function bindEvents() {
       });
       renderAll();
       toast('系统设置已保存生效！', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  // Auto-update modal & buttons
+  document.getElementById('btn-sidebar-check-update').addEventListener('click', () => {
+    const alreadyHas = state.updateState && (state.updateState.hasUpdate || state.updateState.status === 'downloading');
+    openUpdateModal(!alreadyHas);
+  });
+  document.getElementById('btn-settings-check-update').addEventListener('click', () => openUpdateModal(true));
+  document.getElementById('btn-settings-open-github').addEventListener('click', async () => {
+    const res = await api('/api/system/open-release-page', { method: 'POST' }).catch(() => null);
+    if (!res?.ok && res?.url) window.open(res.url, '_blank');
+  });
+  document.getElementById('update-modal-close').addEventListener('click', closeUpdateModal);
+  document.getElementById('update-modal-cancel').addEventListener('click', closeUpdateModal);
+  document.getElementById('btn-update-recheck').addEventListener('click', () => checkForUpdates({ silent: false }));
+  document.getElementById('btn-update-open-page').addEventListener('click', async () => {
+    const res = await api('/api/system/open-release-page', { method: 'POST' }).catch(() => null);
+    if (!res?.ok && res?.url) window.open(res.url, '_blank');
+  });
+  document.getElementById('btn-update-download').addEventListener('click', async () => {
+    try {
+      await api('/api/system/download-update', { method: 'POST' });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  document.getElementById('btn-update-install').addEventListener('click', async () => {
+    try {
+      toast('正在启动更新安装程序并关闭当前窗口...', 'info');
+      await api('/api/system/install-update', { method: 'POST' });
     } catch (err) {
       toast(err.message, 'error');
     }

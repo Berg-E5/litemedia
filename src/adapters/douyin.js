@@ -23,10 +23,40 @@ export class DouyinAdapter extends BasePlatformAdapter {
   }
 
   async getProfile(page) {
+    // 优先通过抖音创作者中心同源接口读取当前登录账号本人信息，避免误抓首页推荐创作者
+    try {
+      const apiProfile = await page.evaluate(async () => {
+        for (const ep of ['/web/api/media/user/info/', '/aweme/v1/creator/user/info/']) {
+          try {
+            const res = await fetch(ep, { credentials: 'include' });
+            if (!res.ok) continue;
+            const j = await res.json();
+            const u = j?.user || j?.user_info || j?.data?.user || j?.data?.user_info || j?.data;
+            if (u && typeof u.nickname === 'string' && u.nickname.trim()) {
+              return {
+                nickname: u.nickname.trim(),
+                avatar:
+                  u.avatar_larger?.url_list?.[0] ||
+                  u.avatar_medium?.url_list?.[0] ||
+                  u.avatar_thumb?.url_list?.[0] ||
+                  u.avatar_url ||
+                  ''
+              };
+            }
+          } catch {
+            // ignore
+          }
+        }
+        return null;
+      });
+      if (apiProfile && apiProfile.nickname) return apiProfile;
+    } catch {
+      // fallback to scoped DOM
+    }
     return this.extractProfileHints(
       page,
-      ['[class*="name-"]', '[class*="nickname"]', '.header-right-name', '.avatar-name'],
-      ['[class*="avatar"] img', 'header img']
+      ['header [class*="name-"]', '[class*="header"] [class*="name-"]', '[class*="baseinfo"] [class*="name"]', '.header-right-name'],
+      ['header [class*="avatar"] img', '[class*="header"] [class*="avatar"] img', '[class*="baseinfo"] img', 'header img']
     );
   }
 

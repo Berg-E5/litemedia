@@ -1,5 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
+const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
 process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
@@ -22,7 +23,8 @@ const {
   Menu,
   Tray,
   nativeImage,
-  shell
+  shell,
+  net
 } = require('electron');
 
 const { runNativePublish } = require('./nativePublisher.cjs');
@@ -56,6 +58,7 @@ let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 let storeRef = null;
+let eventBusRef = null;
 
 // accountId -> { win, barView, contentView, state, mode, timer }
 const accountWindows = new Map();
@@ -195,7 +198,7 @@ async function inspectPageLoginState(webContents, adapterMeta) {
       lowerUrl.includes('/signin');
 
     const domInfo = await webContents.executeJavaScript(`
-      (() => {
+      (async () => {
         // 穿透 Shadow DOM（兼容微信视频号 Wujie 微前端）收集文本与元素
         const collectTextAndNodes = (root, texts = [], roots = []) => {
           if (!root) return { texts, roots };
@@ -213,45 +216,187 @@ async function inspectPageLoginState(webContents, adapterMeta) {
         const loginKeywords = ['扫码登录', '微信扫一扫', '验证码登录', '密码登录', '手机号登录', '立即登录', '登录/注册', '我是创作者', '请登录', '二维码登录', 'Sign in', 'Log in to TikTok'];
         const hasLoginWord = loginKeywords.some(k => text.includes(k));
 
-        const queryInAll = (sel) => {
-          for (const r of roots) {
-            try {
-              const found = r.querySelector && r.querySelector(sel);
-              if (found) return found;
-            } catch {}
+        let nickname = '';
+        let avatar = '';
+        const host = (location.hostname || '').toLowerCase();
+
+        // 1) 优先尝试平台官方同源用户信息接口（100%准确，绝不会误抓首页推荐博主）
+        const tryJson = async (apiUrl) => {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 2200);
+            const res = await fetch(apiUrl, { credentials: 'include', signal: ctrl.signal });
+            clearTimeout(timer);
+            if (!res.ok) return null;
+            return await res.json();
+          } catch {
+            return null;
           }
-          return null;
         };
 
-        let nickname = '';
-        const nameSelectors = [
-          '[class*="nickname"]', '[class*="nickName"]', '[class*="user-name"]', '[class*="userName"]',
-          '[class*="author-name"]', '.finder-nickname', '.account-name', '.header-right-name',
-          '.weui-desktop-account__nickname', '#entity-name', '[class*="name-"]'
-        ];
-        for (const sel of nameSelectors) {
-          const el = queryInAll(sel);
-          if (el) {
-            const t = (el.innerText || '').trim().split('\\n')[0].trim();
-            if (t && t.length >= 1 && t.length <= 36 && !/登录|注册|扫码|发布|创作|首页|管理|助手/.test(t)) {
-              nickname = t;
-              break;
+        if (!hasPassword && !hasLoginWord) {
+          if (host.includes('douyin.com')) {
+            for (const ep of ['/web/api/media/user/info/', '/aweme/v1/creator/user/info/']) {
+              const j = await tryJson(ep);
+              const u = j?.user || j?.user_info || j?.data?.user || j?.data?.user_info || j?.data;
+              if (u && typeof u.nickname === 'string' && u.nickname.trim()) {
+                nickname = u.nickname.trim();
+                const av =
+                  u.avatar_larger?.url_list?.[0] ||
+                  u.avatar_medium?.url_list?.[0] ||
+                  u.avatar_thumb?.url_list?.[0] ||
+                  u.avatar_url ||
+                  '';
+                if (av) avatar = av;
+                break;
+              }
+            }
+          } else if (host.includes('bilibili.com')) {
+            const j = await tryJson('https://api.bilibili.com/x/web-interface/nav');
+            if (j?.data?.isLogin && j?.data?.uname) {
+              nickname = String(j.data.uname).trim();
+              if (j.data.face) avatar = String(j.data.face);
+            }
+          } else if (host.includes('xiaohongshu.com')) {
+            const j = await tryJson('/api/galaxy/user/info');
+            const u = j?.data?.user || j?.data;
+            if (u && (u.nickname || u.name)) {
+              nickname = String(u.nickname || u.name).trim();
+              if (u.avatar || u.image) avatar = String(u.avatar || u.image);
             }
           }
         }
 
-        let avatar = '';
-        const imgSelectors = [
-          '[class*="avatar"] img', '.finder-avatar img', '.header-avatar img',
-          '.weui-desktop-account__img', 'header img'
-        ];
-        for (const sel of imgSelectors) {
-          const img = queryInAll(sel);
-          if (img && img.src && (img.src.startsWith('http') || img.src.startsWith('//'))) {
-            if (!/upload|banner|logo|icon|qrcode|qr_/i.test(img.src)) {
-              avatar = img.src.startsWith('//') ? 'https:' + img.src : img.src;
+        // 2) 严格限定作用域的 DOM 兜底（仅查顶部导航栏 / 左侧个人资料区，严格排除推荐榜/案例/作品列表）
+        const EXCLUDE_ANCESTOR =
+          '[class*="recommend"], [class*="hot-"], [class*="rank"], [class*="billboard"], [class*="case"], ' +
+          '[class*="showcase"], [class*="feed"], [class*="carousel"], [class*="swiper"], [class*="video-list"], ' +
+          '[class*="work-list"], [class*="creator-list"], [class*="author-list"], [class*="banner"], ' +
+          '[class*="inspiration"], [class*="discover"], [class*="example"], [class*="ranking"]';
+
+        const isExcluded = (el) => {
+          try {
+            return Boolean(el && el.closest && el.closest(EXCLUDE_ANCESTOR));
+          } catch {
+            return false;
+          }
+        };
+
+        const isInProfileChrome = (el) => {
+          if (!el || isExcluded(el)) return false;
+          try {
+            const rect = el.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+            // 创作者后台本人信息永远在顶部栏（top <= 130）或左上侧边栏个人卡片（left <= 340 && top <= 360）
+            const inTopBar = rect.top >= -5 && rect.top <= 130;
+            const inLeftProfile = rect.left >= -5 && rect.left <= 340 && rect.top >= -5 && rect.top <= 360;
+            return inTopBar || inLeftProfile;
+          } catch {
+            return false;
+          }
+        };
+
+        const isValidName = (raw) => {
+          const t = String(raw || '').trim().split('\\n')[0].trim();
+          if (!t || t.length < 1 || t.length > 32) return false;
+          if (/^[\\d.,+\\s万千百十亿%]+$/.test(t)) return false;
+          if (/登录|注册|扫码|发布|创作|首页|管理|助手|工作台|粉丝|获赞|关注|作品|数据|通知|消息|设置|退出|切换|认证|等级|升级|VIP|免费|推荐|热门|榜单|搜索|教程|活动|学院|客服|帮助|中心|高清|草稿/i.test(t)) {
+            return false;
+          }
+          return true;
+        };
+
+        const queryAllInRoots = (sel) => {
+          const list = [];
+          for (const r of roots) {
+            try {
+              if (r.querySelectorAll) list.push(...r.querySelectorAll(sel));
+            } catch {}
+          }
+          return list;
+        };
+
+        // 先定位本人头像节点（限定顶部栏 / 左侧栏）
+        let avatarEl = null;
+        if (!avatar) {
+          const imgSelectors = [
+            'header [class*="avatar"] img',
+            '[class*="header"] [class*="avatar"] img',
+            '[class*="sider"] [class*="avatar"] img',
+            '[class*="sidebar"] [class*="avatar"] img',
+            '[class*="baseinfo"] img',
+            '.finder-avatar img',
+            '.header-avatar img',
+            '.weui-desktop-account__img',
+            '[class*="avatar"] img',
+            'header img'
+          ];
+          for (const sel of imgSelectors) {
+            for (const img of queryAllInRoots(sel)) {
+              if (!isInProfileChrome(img)) continue;
+              const src = img.src || '';
+              if (!src || (!src.startsWith('http') && !src.startsWith('//'))) continue;
+              if (/upload|banner|logo|icon|qrcode|qr_|badge|vip|level|medal/i.test(src)) continue;
+              const rect = img.getBoundingClientRect();
+              if (rect.width < 18 || rect.height < 18 || rect.width > 120) continue;
+              avatar = src.startsWith('//') ? 'https:' + src : src;
+              avatarEl = img;
               break;
             }
+            if (avatar) break;
+          }
+        }
+
+        // 若找到了本人头像，优先在头像所属的紧凑个人资料容器内提取紧邻昵称（确保头像与昵称100%是同一个人）
+        if (!nickname && avatarEl) {
+          let box = avatarEl.parentElement;
+          for (let depth = 0; depth < 4 && box && box !== document.body; depth++) {
+            const rect = box.getBoundingClientRect();
+            if (rect.height <= 220 && rect.width <= 460 && !isExcluded(box)) {
+              const nameNodes = box.querySelectorAll('[class*="name"], [class*="nick"], [class*="title"], span, p, div');
+              for (const node of nameNodes) {
+                if (node.children && node.children.length > 2) continue;
+                const cand = (node.innerText || '').trim().split('\\n')[0].trim();
+                if (isValidName(cand)) {
+                  nickname = cand;
+                  break;
+                }
+              }
+              if (nickname) break;
+            }
+            box = box.parentElement;
+          }
+        }
+
+        // 最后再在顶部栏 / 左侧个人资料区按选择器兜底查找
+        if (!nickname) {
+          const scopedNameSelectors = [
+            '.finder-nickname',
+            '.weui-desktop-account__nickname',
+            '#entity-name',
+            '.header-right-name',
+            'header [class*="nickname"]',
+            'header [class*="user-name"]',
+            'header [class*="userName"]',
+            'header [class*="name-"]',
+            '[class*="header"] [class*="nickname"]',
+            '[class*="header"] [class*="user-name"]',
+            '[class*="header"] [class*="name-"]',
+            '[class*="baseinfo"] [class*="name"]',
+            '[class*="sider"] [class*="name"]',
+            '[class*="account-name"]',
+            '[class*="user-info"] [class*="name"]'
+          ];
+          for (const sel of scopedNameSelectors) {
+            for (const el of queryAllInRoots(sel)) {
+              if (!isInProfileChrome(el)) continue;
+              const cand = (el.innerText || '').trim().split('\\n')[0].trim();
+              if (isValidName(cand)) {
+                nickname = cand;
+                break;
+              }
+            }
+            if (nickname) break;
           }
         }
 
@@ -866,6 +1011,13 @@ function setupTray() {
           }
         }
       },
+      {
+        label: '检查软件更新',
+        click: () => {
+          showMain();
+          if (eventBusRef) eventBusRef.emit('update:open-modal', { triggerCheck: true });
+        }
+      },
       { type: 'separator' },
       {
         label: '彻底退出轻媒助手',
@@ -909,6 +1061,92 @@ async function startDesktopApp() {
       }
       return false;
     },
+    openExternal: (url) => {
+      if (url && /^https?:\/\//i.test(url)) {
+        shell.openExternal(url);
+        return true;
+      }
+      return false;
+    },
+    fetchJson: async (url, headers = {}) => {
+      // Electron net.fetch 自动继承 Windows 系统代理（如 127.0.0.1:10808），直连/代理环境下都能稳定请求 GitHub
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const res = await net.fetch(url, {
+          headers,
+          redirect: 'follow',
+          signal: ctrl.signal
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    downloadFile: async (url, destPath, onProgress) => {
+      const res = await net.fetch(url, {
+        headers: { 'User-Agent': CLEAN_UA },
+        redirect: 'follow'
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`下载失败 (HTTP ${res.status})`);
+      }
+      const totalBytes = Number(res.headers.get('content-length')) || 0;
+      const partPath = `${destPath}.part`;
+      const fileStream = fs.createWriteStream(partPath);
+      const reader = res.body.getReader();
+      let downloadedBytes = 0;
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          downloadedBytes += value.byteLength;
+          fileStream.write(Buffer.from(value));
+          if (typeof onProgress === 'function') {
+            onProgress({ downloadedBytes, totalBytes });
+          }
+        }
+        await new Promise((resolve, reject) => {
+          fileStream.on('finish', resolve);
+          fileStream.on('error', reject);
+          fileStream.end();
+        });
+        if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+        fs.renameSync(partPath, destPath);
+      } catch (err) {
+        fileStream.destroy();
+        try {
+          if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
+        } catch {
+          // ignore
+        }
+        throw err;
+      }
+    },
+    installUpdateFile: async (filePath) => {
+      if (!filePath || !fs.existsSync(filePath)) {
+        throw new Error('安装包文件不存在');
+      }
+      try {
+        const child = spawn(filePath, [], {
+          detached: true,
+          stdio: 'ignore'
+        });
+        child.unref();
+      } catch {
+        await shell.openPath(filePath);
+      }
+      // 延迟退出当前实例，避免安装程序覆盖程序文件时出现占用冲突
+      setTimeout(() => {
+        isQuitting = true;
+        app.quit();
+      }, 450);
+      return true;
+    },
     syncOfficialMusic: (params) =>
       syncOfficialMusic({
         ...params,
@@ -930,11 +1168,14 @@ async function startDesktopApp() {
 
   const serverModuleUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'server.js')).href;
   const storeModuleUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'services', 'store.js')).href;
-  const [{ startServer }, { store }] = await Promise.all([
+  const eventBusModuleUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'services', 'eventBus.js')).href;
+  const [{ startServer }, { store }, { eventBus }] = await Promise.all([
     import(serverModuleUrl),
-    import(storeModuleUrl)
+    import(storeModuleUrl),
+    import(eventBusModuleUrl)
   ]);
   storeRef = store;
+  eventBusRef = eventBus;
 
   const { port } = await startServer(Number(process.env.OPENPOST_PORT) || 3890);
 

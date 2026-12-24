@@ -70,6 +70,10 @@
           <span class="dot online" id="sse-dot"></span>
           <span id="sse-text">本地引擎已连接</span>
         </div>
+        <div class="sidebar-version-row">
+          <span class="version-chip" id="sidebar-version-label">v1.2.1</span>
+          <button type="button" class="update-chip-btn" id="btn-sidebar-check-update">检查更新</button>
+        </div>
         <div class="engine-hint">100% 本地物理隔离 · 永久免费</div>
       </div>
     </aside>
@@ -458,6 +462,10 @@
                   <input type="checkbox" id="set-headless-check" />
                   <span>静默后台检测登录态（勾选后检测 Cookie 不弹出窗口）</span>
                 </label>
+                <label class="switch-row">
+                  <input type="checkbox" id="set-auto-check-update" />
+                  <span>启动软件时自动检查 GitHub 新版本更新</span>
+                </label>
               </div>
 
               <div class="form-group">
@@ -500,14 +508,30 @@
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-header">
-                <h3>平台适配器插件清单</h3>
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="card">
+                <div class="card-header">
+                  <h3>软件版本与在线更新</h3>
+                  <span class="badge-subtle" id="settings-current-version">v1.2.1</span>
+                </div>
+                <p class="muted" id="settings-update-summary" style="margin-bottom: 12px;">
+                  支持自动检测 GitHub Releases 最新版本，一键静默下载安装包并重启升级（你的账号与草稿数据完全保留）。
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-settings-check-update">检查更新</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-settings-open-github">查看 GitHub 发布页</button>
+                </div>
               </div>
-              <p class="muted" style="margin-bottom: 14px;">
-                每个平台的上传逻辑均独立封装在 <code>src/adapters/</code> 目录中。未来若某个平台网页改版，只需单独更新对应文件即可，零耦合、完全开源可控。
-              </p>
-              <div id="settings-adapters-list" class="adapters-list"></div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>平台适配器插件清单</h3>
+                </div>
+                <p class="muted" style="margin-bottom: 14px;">
+                  每个平台的上传逻辑均独立封装在 <code>src/adapters/</code> 目录中。未来若某个平台网页改版，只需单独更新对应文件即可，零耦合、完全开源可控。
+                </p>
+                <div id="settings-adapters-list" class="adapters-list"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -527,6 +551,10 @@
         <div class="form-group" id="modal-platform-group">
           <label class="form-label">选择平台</label>
           <div class="platform-select-grid" id="modal-platform-grid"></div>
+        </div>
+        <div class="form-group" id="modal-account-nickname-group" style="display:none;">
+          <label class="form-label" for="modal-account-nickname">平台显示昵称（可选修改）</label>
+          <input type="text" id="modal-account-nickname" class="input" placeholder="扫码登录后自动读取，也可在此手动修改" />
         </div>
         <div class="form-group">
           <label class="form-label" for="modal-account-remark">账号备注名称</label>
@@ -688,6 +716,37 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" id="music-modal-cancel">取消</button>
         <button class="btn btn-primary" id="music-modal-save">✅ 确定使用所选音乐</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 软件检查更新与一键升级弹窗 -->
+  <div class="modal-backdrop" id="update-modal" style="display:none;">
+    <div class="modal" style="width:540px;">
+      <div class="modal-header">
+        <h3>软件更新 · 轻媒助手</h3>
+        <button class="modal-close" id="update-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="update-version-row">
+          <span class="badge-subtle" id="update-version-badge">当前版本 v1.2.1</span>
+          <span class="muted-xs" id="update-published-at"></span>
+        </div>
+        <div class="update-status-banner" id="update-status-banner">正在连接 GitHub 检查最新版本...</div>
+        <div class="update-notes-box" id="update-release-notes" style="display:none;"></div>
+        <div class="update-progress-wrap" id="update-progress-wrap" style="display:none;">
+          <div class="update-progress-track">
+            <div class="update-progress-bar" id="update-progress-bar" style="width:0%;"></div>
+          </div>
+          <div class="muted-xs" id="update-progress-text" style="margin-top:6px;">准备下载...</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-update-open-page">前往 GitHub 下载</button>
+        <button type="button" class="btn btn-secondary" id="btn-update-recheck">重新检查</button>
+        <button type="button" class="btn btn-primary" id="btn-update-download" style="display:none;">一键下载更新</button>
+        <button type="button" class="btn btn-primary" id="btn-update-install" style="display:none;">立即安装并重启</button>
+        <button type="button" class="btn btn-secondary" id="update-modal-cancel">关闭</button>
       </div>
     </div>
   </div>

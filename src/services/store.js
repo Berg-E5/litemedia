@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   keepBrowserOpenOnError: true,
   schedulerEnabled: true,
   minimizeToTray: true,
+  autoCheckUpdate: true,
   aiConfig: {
     baseUrl: 'https://api.deepseek.com/v1',
     apiKey: '',

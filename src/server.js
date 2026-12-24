@@ -17,6 +17,7 @@ import {
 import { publishEngine } from './services/publishEngine.js';
 import { scheduler } from './services/scheduler.js';
 import { store } from './services/store.js';
+import { updateService } from './services/updateService.js';
 import {
   AUDIO_DIR,
   COVERS_DIR,
@@ -86,6 +87,8 @@ const audioUpload = multer({
 // ---- Health & Bootstrap ----
 app.get('/api/bootstrap', (_req, res) => {
   res.json({
+    appVersion: updateService.currentVersion,
+    updateState: updateService.getState(),
     platforms: listPlatforms(),
     platformRules: PLATFORM_RULES,
     accounts: accountService.list(),
@@ -382,6 +385,38 @@ app.post('/api/backup/import', (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
+});
+
+// ---- 软件版本检查与一键自动更新（基于 GitHub Releases）----
+app.get('/api/system/update-state', (_req, res) => {
+  res.json(updateService.getState());
+});
+
+app.post('/api/system/check-update', async (_req, res) => {
+  const result = await updateService.checkForUpdates();
+  res.json(result);
+});
+
+app.post('/api/system/download-update', async (_req, res) => {
+  try {
+    const result = await updateService.startDownload();
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/system/install-update', async (_req, res) => {
+  try {
+    const result = await updateService.installDownloadedUpdate();
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/system/open-release-page', (_req, res) => {
+  res.json(updateService.openReleasePage());
 });
 
 // ---- 本地文件定位（打开文件所在文件夹）----
