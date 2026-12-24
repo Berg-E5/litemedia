@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>轻媒助手 · LiteMedia | 免费多平台自媒体矩阵工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧极简浅色专业导航（飞书 / Linear 质感） -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6v12h5" />
+            <path d="M12 18V7l4 6 4-6v11" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">轻媒助手 <span class="badge-free">LiteMedia</span></div>
+          <div class="brand-sub">20平台免费矩阵工作台</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          </span>
+          <span>工作台总览</span>
+        </button>
+        <button class="nav-item" data-view="publish">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </span>
+          <span>一键发布</span>
+        </button>
+        <button class="nav-item" data-view="accounts">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span>多账号矩阵</span>
+          <span class="nav-count" id="nav-count-accounts">0</span>
+        </button>
+        <button class="nav-item" data-view="drafts">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </span>
+          <span>草稿箱</span>
+          <span class="nav-count" id="nav-count-drafts">0</span>
+        </button>
+        <button class="nav-item" data-view="tasks">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </span>
+          <span>发布队列与日志</span>
+          <span class="nav-count" id="nav-count-tasks">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span>系统设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="engine-status">
+          <span class="dot online" id="sse-dot"></span>
+          <span id="sse-text">本地引擎已连接</span>
+        </div>
+        <div class="engine-hint">100% 本地物理隔离 · 永久免费</div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">工作台总览</h1>
+          <p class="page-subtitle" id="page-subtitle">一站式管理你的 20 大国内外短视频与自媒体矩阵</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary" id="btn-quick-add-account">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            添加账号
+          </button>
+          <button class="btn btn-primary" id="btn-quick-publish">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            新建发布
+          </button>
+        </div>
+      </header>
+
+      <div class="view-container">
+        <!-- 1. 总览工作台 -->
+        <section class="view active" id="view-dashboard">
+          <div class="stats-grid" id="dashboard-stats"></div>
+
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>支持平台与隔离工作台</h3>
+                <span class="muted">点击直接添加该平台账号</span>
+              </div>
+              <div id="dashboard-platforms"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>最近发布任务</h3>
+                <button class="btn-link" data-jump="tasks">查看全部 →</button>
+              </div>
+              <div id="dashboard-recent-tasks" class="recent-list"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 18px;">
+            <div class="card-header">
+              <h3>快速上手指南（3步跑通）</h3>
+            </div>
+            <div class="guide-steps">
+              <div class="guide-step">
+                <div class="step-num">1</div>
+                <div>
+                  <strong>添加平台账号并扫码登录</strong>
+                  <p>进入「多账号矩阵」，为抖音、快手、视频号等分别新建账号，点击“扫码登录”在独立隔离窗口扫码，自动永久保存本地会话。</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <div class="step-num">2</div>
+                <div>
+                  <strong>导入视频与编辑统一文案</strong>
+                  <p>在「一键发布」拖入视频（或直接填本地路径），自动截帧设封面、写好标题简介与话题，支持保存草稿反复复用。</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <div class="step-num">3</div>
+                <div>
+                  <strong>一键分发或定时队列执行</strong>
+                  <p>勾选多个平台和账号，推荐使用「核对后手动发布」防风控；遇到验证码直接在弹出窗口点一下即可完成。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 一键发布中心（易媒助手同款三栏 + 批量多视频 + 右侧平台独立设置） -->
+        <section class="view view-publish-full" id="view-publish">
+          <!-- 顶部模式与多视频批量标签栏 -->
+          <div class="yimei-topbar">
+            <div class="content-type-tabs" id="content-type-tabs" style="margin-bottom:0;">
+              <button type="button" class="type-tab active" data-content-type="video">发视频（支持批量）</button>
+              <button type="button" class="type-tab" data-content-type="image_text">发图文 / 动态</button>
+            </div>
+            <div class="batch-video-tabs" id="batch-video-tabs"></div>
+            <div class="yimei-topbar-right">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-add-more-videos">+ 添加视频</button>
+            </div>
+          </div>
+
+          <div class="yimei-studio">
+            <!-- 中间主内容编辑区 -->
+            <div class="yimei-main card">
+              <!-- 视频模式：批量操作条 + 视频文件状态 -->
+              <div id="video-upload-section">
+                <div class="batch-header-row">
+                  <div class="batch-heading">
+                    <strong id="publish-material-heading">批量视频发布</strong>
+                    <span class="badge-subtle" id="editing-draft-badge" style="display:none;">编辑草稿</span>
+                  </div>
+                  <div class="batch-quick-actions">
+                    <button type="button" class="batch-chip" id="btn-batch-title" title="把当前标题应用到全部待发视频">批量同步标题</button>
+                    <button type="button" class="batch-chip" id="btn-batch-desc" title="把当前简介应用到全部待发视频">批量同步简介</button>
+                    <button type="button" class="batch-chip" id="btn-batch-tags" title="把当前话题应用到全部待发视频">批量同步话题</button>
+                    <button type="button" class="batch-chip chip-ai" id="btn-ai-rewrite">✨ AI一键多平台改写</button>
+                  </div>
+                </div>
+
+                <input type="file" id="video-file-input" accept="video/*" multiple hidden />
+
+                <!-- 未选视频时的拖拽区 -->
+                <div class="dropzone" id="video-dropzone">
+                  <div class="dropzone-empty" id="video-empty-state">
+                    <div class="dropzone-icon">🎬</div>
+                    <div class="dropzone-title">点击选择或拖拽一个/多个视频到此处（免费批量发布）</div>
+                    <div class="dropzone-sub">支持 MP4 / MOV / MKV，可一次选多个视频批量编辑与一键分发</div>
+                  </div>
+                </div>
+
+                <!-- 已选视频时的清晰文件卡片（易媒同款） -->
+                <div class="video-ready-card" id="video-ready-card" style="display:none;">
+                  <div class="video-ready-title" id="video-file-name"></div>
+                  <div class="video-ready-status">✅ 视频添加成功</div>
+                  <div class="video-ready-actions">
+                    <button type="button" class="btn btn-sm btn-primary-soft" id="btn-change-video">重新添加</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-reveal-file">📂 打开文件路径</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-open-frame-picker">📸 视频中截取封面</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-current-video">清除当前视频</button>
+                  </div>
+                </div>
+
+                <div class="path-input-row">
+                  <input type="text" id="pub-video-path" class="input" placeholder="或直接粘贴本机大视频绝对路径（如 D:\videos\demo.mp4）免拷贝载入" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-validate-path">校验路径</button>
+                </div>
+              </div>
+
+              <!-- 图文模式标题提示 -->
+              <div id="image-mode-banner" style="display:none; margin-bottom:12px;">
+                <div class="batch-header-row">
+                  <strong>单条图文 / 动态发布</strong>
+                  <button type="button" class="batch-chip chip-ai" id="btn-ai-rewrite-img">✨ AI一键多平台改写</button>
+                </div>
+                <div class="yimei-tips-orange">
+                  <div>1. 标题主要对抖音图文、小红书笔记、头条/百家生效（建议 20 字内）；下方输入话题回车即可添加。</div>
+                  <div>2. 百家号建议话题不超过 3 个；单张图片建议不超过 5MB，最多可上传 35 张图片。</div>
+                  <div>3. 支持一键分发至抖音图文、小红书、快手图文、视频号图文、微博、头条、百家、知乎、公众号、爱奇艺、网易等。</div>
+                </div>
+              </div>
+
+              <!-- 标题 -->
+              <div class="form-group" style="margin-top:14px;">
+                <div class="label-row">
+                  <label class="form-label" for="pub-title">标题 <span class="required">*</span></label>
+                  <span class="char-counter" id="title-counter">0 / 30</span>
+                </div>
+                <input type="text" id="pub-title" class="input" placeholder="填写作品标题（未填写平台独立标题时，各平台默认使用此标题）..." maxlength="80" />
+              </div>
+
+              <!-- 简介 / 正文 -->
+              <div class="form-group">
+                <div class="label-row">
+                  <label class="form-label" for="pub-desc" id="desc-label">视频简介</label>
+                  <span class="char-counter" id="desc-counter">0 / 1000</span>
+                </div>
+                <textarea id="pub-desc" class="textarea" rows="5" placeholder="有什么新鲜事或视频简介想告诉大家..."></textarea>
+              </div>
+
+              <!-- 话题标签 -->
+              <div class="form-group">
+                <label class="form-label"># 添加话题（按回车添加）</label>
+                <div class="tag-input-box">
+                  <div class="tags-list" id="pub-tags-list"></div>
+                  <input type="text" id="pub-tag-input" class="tag-raw-input" placeholder="输入话题名（不带#）后按 Enter..." />
+                </div>
+                <div class="preset-tags-row" id="preset-tags-row"></div>
+              </div>
+
+              <!-- 图文模式：大 + 图片网格（易媒同款） -->
+              <div class="form-group" id="images-upload-section" style="display:none;">
+                <input type="file" id="images-file-input" accept="image/*" multiple hidden />
+                <div class="yimei-images-grid" id="images-preview-grid"></div>
+                <div class="muted-xs" id="images-counter" style="margin-top:8px;">共 0 张，还能上传 35 张</div>
+              </div>
+            </div>
+
+            <!-- 右侧：竖向平台图标栏 + 对应平台独立发布设置面板（易媒同款） -->
+            <div class="yimei-right-panel card">
+              <div class="yimei-platform-rail" id="yimei-platform-rail"></div>
+              <div class="yimei-platform-settings">
+                <div class="yimei-right-header">
+                  <span class="yimei-right-tab active">发布设置</span>
+                  <span class="platform-pill" id="active-setting-platform-badge"></span>
+                </div>
+
+                <!-- 平台专属规则与实时合规校验 -->
+                <div class="platform-rule-card" id="right-platform-rules-box"></div>
+
+                <!-- 封面设置 -->
+                <div class="form-group">
+                  <div class="label-row">
+                    <label class="form-label">封面</label>
+                    <span class="muted-xs" id="right-cover-hint"></span>
+                  </div>
+                  <div class="yimei-cover-row">
+                    <div class="yimei-cover-box" id="cover-preview-box">
+                      <span class="muted-xs">暂无封面</span>
+                    </div>
+                    <div class="yimei-cover-links">
+                      <input type="file" id="cover-file-input" accept="image/*" hidden />
+                      <button type="button" class="btn-link" id="btn-right-capture">视频中截取</button>
+                      <button type="button" class="btn-link" id="btn-upload-cover">上传封面</button>
+                      <button type="button" class="btn-link" style="color:var(--text-muted);" id="btn-clear-cover">清除封面</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 平台独立标题（按平台是否有独立标题栏动态显隐） -->
+                <div class="form-group" id="right-title-group">
+                  <div class="label-row">
+                    <label class="form-label" id="right-title-label">平台独立标题（选填）</label>
+                    <span class="char-counter" id="right-title-counter">0/30</span>
+                  </div>
+                  <input type="text" id="right-platform-title" class="input" placeholder="平台独立标题（选填）" />
+                  <div class="orange-hint" id="right-title-hint">若平台独立标题为空，将使用默认标题</div>
+                </div>
+
+                <!-- 平台独立简介 -->
+                <div class="form-group">
+                  <div class="label-row">
+                    <label class="form-label" id="right-desc-label">平台独立简介（选填）</label>
+                    <span class="char-counter" id="right-desc-limit"></span>
+                  </div>
+                  <textarea id="right-platform-desc" class="textarea" rows="2" placeholder="留空则沿用左侧默认简介"></textarea>
+                </div>
+
+                <!-- 平台独立话题 -->
+                <div class="form-group">
+                  <div class="label-row">
+                    <label class="form-label">平台独立话题（选填，逗号分隔）</label>
+                    <span class="char-counter" id="right-tag-limit"></span>
+                  </div>
+                  <input type="text" id="right-platform-tags" class="input" placeholder="留空则沿用左侧通用话题" />
+                  <div class="muted-xs" id="right-tag-preview" style="margin-top:4px;"></div>
+                </div>
+
+                <!-- 选择音乐（抖音/快手/视频号/小红书/TikTok 等支持配乐的平台自动展示） -->
+                <div class="form-group" id="right-music-group" style="display:none;">
+                  <div class="label-row">
+                    <label class="form-label">选择音乐</label>
+                    <button type="button" class="btn-link" id="btn-clear-music" style="display:none;color:var(--text-muted);">清除</button>
+                  </div>
+                  <div class="music-picker-trigger" id="btn-open-music-modal">
+                    <span id="right-music-display">🎵 点击添加合适作品风格音乐</span>
+                  </div>
+                  <audio id="right-music-preview" controls style="width:100%; height:32px; margin-top:6px; display:none;"></audio>
+                </div>
+
+                <!-- 按平台动态渲染的专属字段（分区/原创/自制转载/位置/可见性/声明/面向儿童等） -->
+                <div class="dynamic-fields-header">
+                  <strong style="font-size:12.5px;">该平台专属参数</strong>
+                  <label class="remember-check">
+                    <input type="checkbox" id="right-remember-pref" /> 记住此平台设置
+                  </label>
+                </div>
+                <div id="right-platform-dynamic-fields"></div>
+
+                <div style="text-align:right; margin-top:8px;">
+                  <button type="button" class="btn-link" id="btn-reset-platform-setting" style="color:var(--text-muted);">恢复此平台默认</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部吸底操作栏 -->
+          <div class="yimei-footer-bar">
+            <div class="yimei-footer-center">
+              <button type="button" class="btn btn-secondary" id="btn-save-draft">保存草稿</button>
+              <button type="button" class="btn btn-primary btn-lg" id="btn-open-publish-modal">立即发布</button>
+              <button type="button" class="btn btn-primary-soft" id="btn-open-schedule-modal">定时发布</button>
+              <button type="button" class="btn btn-ghost" id="btn-reset-publish">清空重写</button>
+            </div>
+            <div class="yimei-footer-right">
+              <button type="button" class="btn btn-sm btn-ghost" data-jump="drafts">草稿箱</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-jump="tasks">发布记录</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 多账号矩阵 -->
+        <section class="view" id="view-accounts">
+          <div class="toolbar">
+            <div class="filter-pills" id="account-platform-filters"></div>
+            <div class="toolbar-right">
+              <button class="btn btn-secondary" id="btn-check-all-accounts">批量检测登录态</button>
+              <button class="btn btn-primary" id="btn-open-add-account">+ 添加新账号</button>
+            </div>
+          </div>
+          <div class="accounts-grid" id="accounts-grid"></div>
+        </section>
+
+        <!-- 4. 草稿箱 -->
+        <section class="view" id="view-drafts">
+          <div class="toolbar">
+            <div class="muted">草稿全部保存在本地，可随时载入到发布中心编辑或重复分发</div>
+            <button class="btn btn-primary" data-jump="publish">+ 新建内容</button>
+          </div>
+          <div class="drafts-grid" id="drafts-grid"></div>
+        </section>
+
+        <!-- 5. 发布队列与日志 -->
+        <section class="view" id="view-tasks">
+          <div class="toolbar">
+            <div class="filter-pills" id="task-status-filters">
+              <button class="pill active" data-filter="all">全部任务</button>
+              <button class="pill" data-filter="running">进行中</button>
+              <button class="pill" data-filter="scheduled">定时排队</button>
+              <button class="pill" data-filter="completed">已完成</button>
+              <button class="pill" data-filter="failed">含失败</button>
+            </div>
+            <div class="muted" id="tasks-summary"></div>
+          </div>
+          <div class="tasks-list" id="tasks-list"></div>
+        </section>
+
+        <!-- 6. 系统设置 -->
+        <section class="view" id="view-settings">
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>浏览器与自动化引擎设置</h3>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">本机已检测到的浏览器（推荐直接使用本机 Chrome/Edge，自带完整 MP4 解码器）</label>
+                <div id="detected-browsers-list" class="detected-browsers"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="set-browser-path">浏览器可执行文件路径</label>
+                <input type="text" id="set-browser-path" class="input" placeholder="例如 C:\Program Files\Google\Chrome\Application\chrome.exe" />
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="set-concurrency">最大同时发布窗口数（建议 1~2 防风控）</label>
+                  <input type="number" id="set-concurrency" class="input" min="1" max="4" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-interval">同队列任务间隔秒数（防高频风控）</label>
+                  <input type="number" id="set-interval" class="input" min="0" max="120" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="set-default-mode">默认发布模式</label>
+                  <select id="set-default-mode" class="input">
+                    <option value="review">核对后手动发布（推荐）</option>
+                    <option value="auto">全自动直接发布</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-engine-mode">自动发布执行内核</label>
+                  <select id="set-engine-mode" class="input">
+                    <option value="electron">Electron 原生同内核（推荐，与登录窗100%共享会话零掉线）</option>
+                    <option value="playwright">Playwright 外部 Chrome（备用引擎）</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group switches">
+                <label class="switch-row">
+                  <input type="checkbox" id="set-minimize-tray" />
+                  <span>点击主窗口关闭按钮时最小化到右下角系统托盘（保持后台定时发布持续运行）</span>
+                </label>
+                <label class="switch-row">
+                  <input type="checkbox" id="set-keep-open-error" />
+                  <span>自动化遇到异常或验证码时保持浏览器打开，方便手动接管完成发布</span>
+                </label>
+                <label class="switch-row">
+                  <input type="checkbox" id="set-scheduler-enabled" />
+                  <span>启用后台定时发布调度器（软件运行时自动按时执行定时队列）</span>
+                </label>
+                <label class="switch-row">
+                  <input type="checkbox" id="set-headless-check" />
+                  <span>静默后台检测登录态（勾选后检测 Cookie 不弹出窗口）</span>
+                </label>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="set-tag-presets">常用话题标签库（用逗号分隔）</label>
+                <input type="text" id="set-tag-presets" class="input" placeholder="日常vlog, 干货分享, 好物推荐" />
+              </div>
+
+              <hr class="divider" />
+              <div class="card-header" style="margin-bottom:10px;">
+                <h3>✨ AI 多平台文案改写配置（支持任意 OpenAI 兼容接口）</h3>
+              </div>
+              <div class="ai-preset-row">
+                <span class="muted-xs">一键填入常用接口：</span>
+                <button type="button" class="preset-tag" data-ai-preset="deepseek">DeepSeek</button>
+                <button type="button" class="preset-tag" data-ai-preset="qwen">通义千问</button>
+                <button type="button" class="preset-tag" data-ai-preset="kimi">Kimi / Moonshot</button>
+                <button type="button" class="preset-tag" data-ai-preset="ollama">本地 Ollama</button>
+              </div>
+              <div class="form-row-2" style="margin-top:8px;">
+                <div class="form-group">
+                  <label class="form-label" for="set-ai-url">API Base URL</label>
+                  <input type="text" id="set-ai-url" class="input" placeholder="https://api.deepseek.com/v1" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-ai-model">模型名称</label>
+                  <input type="text" id="set-ai-model" class="input" placeholder="deepseek-chat" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-ai-key">API Key（仅保存在你本地电脑）</label>
+                <input type="password" id="set-ai-key" class="input" placeholder="sk-..." />
+              </div>
+
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <button class="btn btn-primary" id="btn-save-settings">💾 保存全部设置</button>
+                <button type="button" class="btn btn-secondary" id="btn-export-backup">⬇️ 导出配置备份</button>
+                <input type="file" id="import-backup-input" accept="application/json" hidden />
+                <button type="button" class="btn btn-secondary" id="btn-import-backup">⬆️ 导入恢复备份</button>
+                <button type="button" class="btn btn-ghost" id="btn-clear-media-cache">🧹 清理媒体缓存 (<span id="cache-size-label">--</span>)</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>平台适配器插件清单</h3>
+              </div>
+              <p class="muted" style="margin-bottom: 14px;">
+                每个平台的上传逻辑均独立封装在 <code>src/adapters/</code> 目录中。未来若某个平台网页改版，只需单独更新对应文件即可，零耦合、完全开源可控。
+              </p>
+              <div id="settings-adapters-list" class="adapters-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 添加/编辑账号模态框 -->
+  <div class="modal-backdrop" id="account-modal" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="account-modal-title">添加平台账号</h3>
+        <button class="modal-close" id="account-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="modal-account-id" />
+        <div class="form-group" id="modal-platform-group">
+          <label class="form-label">选择平台</label>
+          <div class="platform-select-grid" id="modal-platform-grid"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="modal-account-remark">账号备注名称</label>
+          <input type="text" id="modal-account-remark" class="input" placeholder="例如：主号-科技测评 / 矩阵号02" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="modal-account-group">分组标签</label>
+          <input type="text" id="modal-account-group" class="input" placeholder="例如：默认分组 / 带货号 / 知识IP" value="默认分组" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="modal-account-proxy">独立代理 IP（可选，防矩阵号同IP关联）</label>
+          <input type="text" id="modal-account-proxy" class="input" placeholder="留空直连；支持 http://127.0.0.1:7890 或 socks5://user:pass@ip:port" />
+        </div>
+        <div class="form-group" id="modal-auto-login-wrap">
+          <label class="switch-row">
+            <input type="checkbox" id="modal-auto-login" checked />
+            <span>创建后立即弹出独立隔离窗口进行扫码登录</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="account-modal-cancel">取消</button>
+        <button class="btn btn-primary" id="account-modal-save">确定保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发布选账号与策略确认弹窗（易媒同款） -->
+  <div class="modal-backdrop" id="publish-modal" style="display:none;">
+    <div class="modal" style="width:620px;">
+      <div class="modal-header">
+        <h3 id="publish-modal-title">选择发布账号</h3>
+        <button class="modal-close" id="publish-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="publish-summary-banner" id="publish-modal-summary"></div>
+        <div class="card-header" style="margin-bottom:8px;">
+          <strong style="font-size:13.5px;">勾选要分发的目标账号</strong>
+          <div class="inline-actions">
+            <button type="button" class="btn-link" id="btn-select-online">全选在线</button>
+            <button type="button" class="btn-link" id="btn-select-clear">清空</button>
+          </div>
+        </div>
+        <div id="pub-group-pills" class="group-quick-pills"></div>
+        <div id="pub-account-selector" class="account-selector-list" style="max-height:220px; margin-bottom:14px;"></div>
+
+        <div class="form-group">
+          <label class="form-label">发布执行模式</label>
+          <div class="mode-cards">
+            <label class="mode-card selected" id="mode-card-review">
+              <input type="radio" name="publishMode" value="review" checked />
+              <div>
+                <div class="mode-title">🛡️ 核对后手动发布（推荐）</div>
+                <div class="mode-desc">自动上传素材并填好各平台专属标题/简介/话题，停在内嵌发布页保持打开，确认后再点发布。</div>
+              </div>
+            </label>
+            <label class="mode-card" id="mode-card-auto">
+              <input type="radio" name="publishMode" value="auto" />
+              <div>
+                <div class="mode-title">⚡ 全自动直接发布</div>
+                <div class="mode-desc">自动上传、填表并点击平台发布按钮，适合批量无人值守或定时分发。</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">发布时间</label>
+          <div class="radio-inline">
+            <label><input type="radio" name="scheduleType" value="now" checked /> 立即开始分发</label>
+            <label><input type="radio" name="scheduleType" value="later" /> 定时自动分发</label>
+          </div>
+          <input type="datetime-local" id="pub-schedule-time" class="input" style="margin-top:10px; display:none;" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="publish-modal-cancel">取消</button>
+        <button class="btn btn-primary btn-lg" id="btn-start-publish">🚀 确认开始分发</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 视频中截取封面精帧弹窗 -->
+  <div class="modal-backdrop" id="frame-modal" style="display:none;">
+    <div class="modal" style="width:660px;">
+      <div class="modal-header">
+        <h3>📸 视频中截取封面</h3>
+        <button class="modal-close" id="frame-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <video id="frame-video-player" controls muted playsinline style="width:100%; max-height:340px; border-radius:8px; background:#000;"></video>
+        <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
+          <span class="muted-xs">快捷跳转：</span>
+          <button type="button" class="btn btn-xs btn-secondary" data-seek-pct="0">首帧</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-seek-pct="0.2">20%</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-seek-pct="0.5">50%</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-seek-pct="0.8">80%</button>
+          <span class="muted-xs" style="margin-left:auto;">拖动进度条停在最满意的一帧后点击下方截取</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="frame-modal-cancel">取消</button>
+        <button class="btn btn-secondary" id="btn-capture-current-platform">设为当前平台封面</button>
+        <button class="btn btn-primary" id="btn-capture-all-platforms">设为全部平台默认封面</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 在线选乐台弹窗（支持分类浏览、实时搜歌、一键试听、本地曲库复用） -->
+  <div class="modal-backdrop" id="music-modal" style="display:none;">
+    <div class="modal" style="width:740px;">
+      <div class="modal-header">
+        <h3 id="music-modal-title">🎵 选择作品背景音乐</h3>
+        <button class="modal-close" id="music-modal-close">✕</button>
+      </div>
+      <div class="modal-body" style="padding-bottom:12px;">
+        <!-- 搜索栏 + 同步官方曲库 + 上传本地音频 -->
+        <div class="music-search-bar">
+          <input type="text" id="music-query-input" class="input" placeholder="搜索音乐（输入歌名、歌手或关键词回车）..." />
+          <button type="button" class="btn btn-primary btn-sm" id="btn-music-search">🔍 搜索</button>
+          <button type="button" class="btn btn-ai btn-sm" id="btn-sync-official-music" title="使用当前平台已登录账号实时拉取官方曲库（含收藏和@原声）">⚡ 同步官方曲库</button>
+          <input type="file" id="music-file-input" accept="audio/*" hidden />
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-music-file">📂 本地</button>
+        </div>
+
+        <!-- 抖音官方同款：主分类栏 + 右侧 > 更多下拉菜单 -->
+        <div class="music-categories-wrap">
+          <div class="music-categories-bar" id="music-categories-bar"></div>
+          <div class="music-more-dropdown" id="music-more-dropdown" style="display:none;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+          <div id="music-source-banner" class="muted-xs"></div>
+          <select id="music-account-select" class="input" style="width:auto;padding:3px 8px;font-size:12px;display:none;" title="切换用来拉取官方曲库与个人收藏的账号"></select>
+        </div>
+
+        <!-- 歌曲列表（带封面、时长、试听、选用） -->
+        <div class="music-track-list" id="music-track-list">
+          <div class="empty-state" style="padding:28px;">正在加载热门曲库...</div>
+        </div>
+
+        <!-- 底部实时试听播放器 -->
+        <div class="music-now-playing" id="music-now-playing" style="display:none;">
+          <img id="music-player-cover" class="music-player-cover" alt="" />
+          <div class="music-player-meta">
+            <div class="music-player-title" id="music-player-title">未在播放</div>
+            <div class="muted-xs" id="music-player-artist"></div>
+          </div>
+          <audio id="music-modal-player" controls style="height:34px; flex:1.2;"></audio>
+        </div>
+
+        <div class="music-selected-footer">
+          <div class="muted-xs" id="music-picked-summary">暂未选中歌曲（也可直接输入上方关键词并点“确定使用”）</div>
+          <label class="switch-row" style="font-size:12.5px;">
+            <input type="checkbox" id="music-apply-all" />
+            <span>同步应用到全部配乐平台</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="music-modal-cancel">取消</button>
+        <button class="btn btn-primary" id="music-modal-save">✅ 确定使用所选音乐</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

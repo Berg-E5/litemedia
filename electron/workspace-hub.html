@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>轻媒助手 · 多账号聚合工作台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f1f5f9;
+      color: #111827;
+      user-select: none;
+      overflow: hidden;
+    }
+    .tab-strip {
+      height: 40px;
+      background: #1e293b;
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      padding: 6px 10px 0;
+      overflow-x: auto;
+    }
+    .tab-strip::-webkit-scrollbar { height: 0; }
+    .tab {
+      height: 34px;
+      max-width: 220px;
+      min-width: 120px;
+      padding: 0 10px;
+      border-radius: 8px 8px 0 0;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      font-size: 12.5px;
+      transition: background 0.12s;
+      flex-shrink: 0;
+    }
+    .tab:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .tab.active {
+      background: #ffffff;
+      color: #111827;
+      font-weight: 600;
+    }
+    .tab-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .tab-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tab-close {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: inherit;
+      opacity: 0.65;
+      cursor: pointer;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tab-close:hover { background: rgba(0, 0, 0, 0.12); opacity: 1; }
+    .toolbar {
+      height: 42px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px;
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: #475569;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    .icon-btn:hover { background: #f1f5f9; color: #0f172a; }
+    .url-box {
+      flex: 1;
+      height: 28px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      font-size: 12px;
+      color: #475569;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .proxy-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: #eef2ff;
+      color: #4338ca;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .action-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+      background: #fff;
+      font-size: 12px;
+      color: #334155;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .action-btn:hover { background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div class="tab-strip" id="tab-strip"></div>
+  <div class="toolbar">
+    <button class="icon-btn" id="btn-back" title="后退">←</button>
+    <button class="icon-btn" id="btn-forward" title="前进">→</button>
+    <button class="icon-btn" id="btn-reload" title="刷新">↻</button>
+    <button class="icon-btn" id="btn-home" title="回到该平台首页">⌂</button>
+    <div class="url-box" id="url-box">—</div>
+    <span class="proxy-pill" id="proxy-pill" style="display:none;"></span>
+    <button class="action-btn" id="btn-zoom-out">−</button>
+    <span id="zoom-val" style="font-size:12px;min-width:36px;text-align:center;">100%</span>
+    <button class="action-btn" id="btn-zoom-in">+</button>
+    <button class="action-btn" id="btn-copy">📋 复制链接</button>
+  </div>
+
+  <script>
+    const stripEl = document.getElementById('tab-strip');
+    const urlEl = document.getElementById('url-box');
+    const proxyEl = document.getElementById('proxy-pill');
+    const zoomEl = document.getElementById('zoom-val');
+
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function render(state) {
+      if (!state) return;
+      const tabs = state.tabs || [];
+      const activeId = state.activeTabId;
+      stripEl.innerHTML = tabs
+        .map(
+          (t) => `
+          <div class="tab ${t.tabId === activeId ? 'active' : ''}" data-tab="${t.tabId}">
+            <span class="tab-dot" style="background:${esc(t.color || '#6366f1')};"></span>
+            <span class="tab-title" title="${esc(t.label)}">${esc(t.label)}</span>
+            <button class="tab-close" data-close="${t.tabId}" title="关闭标签">×</button>
+          </div>
+        `
+        )
+        .join('');
+
+      const active = tabs.find((t) => t.tabId === activeId);
+      urlEl.textContent = active ? active.url || '加载中...' : '—';
+      zoomEl.textContent = active ? `${active.zoomPercent || 100}%` : '100%';
+      if (active && active.proxy) {
+        proxyEl.style.display = 'inline-block';
+        proxyEl.textContent = `代理：${active.proxy}`;
+      } else {
+        proxyEl.style.display = 'none';
+      }
+    }
+
+    stripEl.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-close]');
+      if (closeBtn) {
+        e.stopPropagation();
+        window.hubApi.closeTab(closeBtn.dataset.close);
+        return;
+      }
+      const tab = e.target.closest('[data-tab]');
+      if (tab) window.hubApi.activateTab(tab.dataset.tab);
+    });
+
+    document.getElementById('btn-back').onclick = () => window.hubApi.navAction('back');
+    document.getElementById('btn-forward').onclick = () => window.hubApi.navAction('forward');
+    document.getElementById('btn-reload').onclick = () => window.hubApi.navAction('reload');
+    document.getElementById('btn-home').onclick = () => window.hubApi.navAction('home');
+    document.getElementById('btn-zoom-in').onclick = () => window.hubApi.navAction('zoom-in');
+    document.getElementById('btn-zoom-out').onclick = () => window.hubApi.navAction('zoom-out');
+    document.getElementById('btn-copy').onclick = () => window.hubApi.navAction('copy-url');
+
+    window.hubApi.getState().then(render);
+    window.hubApi.onStateChange(render);
+  </script>
+</body>
+</html>
