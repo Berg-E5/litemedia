@@ -14,8 +14,11 @@ function createEmptyPublishItem(prefs = {}) {
     videoPath: '',
     videoName: '',
     videoUrl: '',
+    videoMeta: null, // { width, height, orientation: 'landscape'|'portrait'|'square', ratioLabel }
     coverPath: '',
     coverUrl: '',
+    targetPlatforms: null, // null 表示尚未初始化，按已绑平台与画面比例智能初始化
+    targetPlatformsCustomized: false,
     platformOverrides: overrides
   };
 }
@@ -45,7 +48,7 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
-  appVersion: '1.2.1',
+  appVersion: '1.2.2',
   updateState: null,
   platforms: [],
   platformRules: {},
@@ -69,6 +72,8 @@ const state = {
     images: [], // [{ path, url, name }]
     coverPath: '',
     coverUrl: '',
+    targetPlatforms: null,
+    targetPlatformsCustomized: false,
     platformOverrides: {}
   },
   selectedAccountIds: new Set()
@@ -439,6 +444,19 @@ function renderPublishStudio() {
     document.getElementById('video-ready-card').style.display = hasVideo ? 'block' : 'none';
     if (hasVideo) {
       document.getElementById('video-file-name').textContent = item.videoName || item.videoPath;
+      const aspectBadge = document.getElementById('video-aspect-badge');
+      if (item.videoMeta && item.videoMeta.width && item.videoMeta.height) {
+        const oriText =
+          item.videoMeta.orientation === 'landscape'
+            ? '横屏'
+            : item.videoMeta.orientation === 'portrait'
+            ? '竖屏'
+            : '方形';
+        aspectBadge.style.display = 'inline-flex';
+        aspectBadge.textContent = `📐 ${item.videoMeta.width}×${item.videoMeta.height} · ${oriText} ${item.videoMeta.ratioLabel}`;
+      } else {
+        aspectBadge.style.display = 'none';
+      }
     }
     document.getElementById('pub-video-path').value = item.videoPath || '';
   } else {
@@ -447,6 +465,9 @@ function renderPublishStudio() {
   }
 
   document.getElementById('editing-draft-badge').style.display = item.draftId ? 'inline-block' : 'none';
+
+  // 目标发布平台选择器（支持按视频/图文、横屏16:9/竖屏9:16灵活勾选）
+  renderTargetPlatformsPanel();
 
   // 同步中间输入框（避免打字时抢光标）
   const titleEl = document.getElementById('pub-title');
@@ -506,19 +527,183 @@ function renderImagesGrid() {
   document.getElementById('images-preview-grid').innerHTML = cardsHtml + addTile;
 }
 
+function isPlatformCompatible(pid, contentType = state.contentType) {
+  if (contentType === 'image_text') {
+    return getRule(pid).supportsImageText !== false;
+  }
+  return true;
+}
+
+function getBoundPlatformIds() {
+  return [...new Set(state.accounts.map((a) => a.platform))];
+}
+
+function computeDefaultTargetPlatforms(contentType = state.contentType, videoMeta = null) {
+  const compatibleAll = state.platforms.filter((p) => isPlatformCompatible(p.id, contentType)).map((p) => p.id);
+  const boundCompat = getBoundPlatformIds().filter((pid) => compatibleAll.includes(pid));
+  let base = boundCompat.length > 0 ? boundCompat : compatibleAll;
+
+  if (contentType === 'video' && videoMeta && (videoMeta.orientation === 'landscape' || videoMeta.orientation === 'portrait')) {
+    const matched = base.filter((pid) => {
+      const pref = getRule(pid).preferredAspect || 'both';
+      return pref === 'both' || pref === videoMeta.orientation;
+    });
+    if (matched.length > 0) base = matched;
+  }
+  return base;
+}
+
+function ensureTargetPlatforms(item, contentType = state.contentType) {
+  if (!item) return [];
+  if (!Array.isArray(item.targetPlatforms)) {
+    item.targetPlatforms = computeDefaultTargetPlatforms(contentType, item.videoMeta);
+  }
+  // 图文模式下自动过滤掉纯视频平台，防止误选
+  if (contentType === 'image_text') {
+    item.targetPlatforms = item.targetPlatforms.filter((pid) => isPlatformCompatible(pid, 'image_text'));
+  }
+  return item.targetPlatforms;
+}
+
+function probeVideoMetadata(videoUrl) {
+  return new Promise((resolve) => {
+    if (!videoUrl) return resolve(null);
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    const timer = setTimeout(() => {
+      v.removeAttribute('src');
+      resolve(null);
+    }, 4000);
+
+    v.onloadedmetadata = () => {
+      clearTimeout(timer);
+      const w = v.videoWidth || 0;
+      const h = v.videoHeight || 0;
+      v.removeAttribute('src');
+      if (!w || !h) return resolve(null);
+      const ratio = w / h;
+      let orientation = 'square';
+      let ratioLabel = '1:1';
+      if (ratio > 1.08) {
+        orientation = 'landscape';
+        ratioLabel = Math.abs(ratio - 16 / 9) < 0.16 ? '16:9' : Math.abs(ratio - 4 / 3) < 0.14 ? '4:3' : `${ratio.toFixed(2)}:1`;
+      } else if (ratio < 0.92) {
+        orientation = 'portrait';
+        ratioLabel = Math.abs(ratio - 9 / 16) < 0.1 ? '9:16' : Math.abs(ratio - 3 / 4) < 0.1 ? '3:4' : `1:${(1 / ratio).toFixed(2)}`;
+      }
+      resolve({ width: w, height: h, orientation, ratioLabel });
+    };
+    v.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    v.src = videoUrl;
+  });
+}
+
+function renderTargetPlatformsPanel() {
+  const grid = document.getElementById('target-platforms-grid');
+  if (!grid || state.platforms.length === 0) return;
+  const item = getActiveItem();
+  const isImage = state.contentType === 'image_text';
+  const selected = new Set(ensureTargetPlatforms(item, state.contentType));
+  const boundSet = new Set(getBoundPlatformIds());
+
+  document.getElementById('target-platforms-count').textContent = `已选 ${selected.size} 个`;
+  document.getElementById('btn-preset-landscape').style.display = isImage ? 'none' : 'inline-flex';
+  document.getElementById('btn-preset-portrait').style.display = isImage ? 'none' : 'inline-flex';
+  document.getElementById('btn-batch-platforms').style.display =
+    !isImage && state.videoItems.length > 1 ? 'inline-flex' : 'none';
+
+  // 已绑定账号的平台排在最前面，方便快速勾选
+  const sorted = [...state.platforms].sort((a, b) => {
+    const ba = boundSet.has(a.id) ? 0 : 1;
+    const bb = boundSet.has(b.id) ? 0 : 1;
+    if (ba !== bb) return ba - bb;
+    const ca = isPlatformCompatible(a.id, state.contentType) ? 0 : 1;
+    const cb = isPlatformCompatible(b.id, state.contentType) ? 0 : 1;
+    return ca - cb;
+  });
+
+  grid.innerHTML = sorted
+    .map((p) => {
+      const rule = getRule(p.id);
+      const compat = isPlatformCompatible(p.id, state.contentType);
+      const isSelected = compat && selected.has(p.id);
+      const isBound = boundSet.has(p.id);
+      const prefAspect = rule.preferredAspect || 'both';
+      const videoOri = !isImage && item.videoMeta ? item.videoMeta.orientation : null;
+      const aspectMismatch =
+        isSelected &&
+        videoOri &&
+        ((videoOri === 'portrait' && prefAspect === 'landscape') ||
+          (videoOri === 'landscape' && prefAspect === 'portrait'));
+
+      let miniTag = '';
+      if (!compat) {
+        miniTag = `<span class="plat-tag-mini">仅视频</span>`;
+      } else if (!isImage && prefAspect === 'landscape') {
+        miniTag = `<span class="plat-tag-mini">16:9</span>`;
+      } else if (!isImage && prefAspect === 'portrait') {
+        miniTag = `<span class="plat-tag-mini">9:16</span>`;
+      }
+
+      const titleTip = !compat
+        ? `${p.name} 仅支持视频发布，不支持图文`
+        : aspectMismatch
+        ? `${p.name} 主打${prefAspect === 'landscape' ? '横屏 16:9' : '竖屏 9:16'}，当前视频为${videoOri === 'portrait' ? '竖屏' : '横屏'}`
+        : `${p.name}（${rule.aspectLabel || '横竖均可'}${isBound ? ' · 已绑定账号' : ' · 未绑定账号'}）`;
+
+      return `
+        <button
+          type="button"
+          class="target-plat-chip ${isSelected ? 'selected' : ''} ${!compat ? 'disabled' : ''} ${aspectMismatch ? 'aspect-mismatch' : ''}"
+          data-toggle-target-platform="${p.id}"
+          ${!compat ? 'disabled' : ''}
+          title="${esc(titleTip)}"
+        >
+          ${isBound ? `<span class="plat-bound-dot" title="已绑定账号"></span>` : ''}
+          <span>${esc(p.shortName)}</span>
+          ${miniTag}
+        </button>
+      `;
+    })
+    .join('');
+
+  const hintEl = document.getElementById('target-platforms-hint');
+  if (isImage) {
+    hintEl.textContent =
+      '已自动屏蔽不支持图文的纯视频平台（B站、西瓜、爱奇艺、YouTube、TikTok）；绿点表示你已绑定账号，点击发布时仅分发给勾选平台。';
+  } else if (item.videoMeta) {
+    const ori = item.videoMeta.orientation === 'landscape' ? '横屏' : item.videoMeta.orientation === 'portrait' ? '竖屏' : '方形';
+    hintEl.textContent = `当前视频已识别为 ${ori} ${item.videoMeta.ratioLabel}（橙色边框表示该平台主打相反画幅，可点击取消跳过）；绿点表示已绑定账号。`;
+  } else {
+    hintEl.textContent = '可按需要自由勾选本次要发布的平台（绿点表示已绑定账号）；批量多视频时每个视频可独立设置不同目标平台。';
+  }
+}
+
 function renderRightPlatformRail() {
   const item = getActiveItem();
   const rail = document.getElementById('yimei-platform-rail');
   if (!rail || state.platforms.length === 0) return;
+  const selected = new Set(ensureTargetPlatforms(item, state.contentType));
 
   rail.innerHTML = state.platforms
     .map((p) => {
       const ov = (item.platformOverrides && item.platformOverrides[p.id]) || {};
       const hasCustom = Boolean(ov.title || ov.description || (ov.tags && ov.tags.length) || ov.coverUrl || ov.location || ov.declaration || ov.music);
+      const isSelected = selected.has(p.id) && isPlatformCompatible(p.id, state.contentType);
       return `
-        <button type="button" class="rail-platform-btn ${state.activeRightPlatform === p.id ? 'active' : ''}" data-rail-platform="${p.id}" title="${esc(p.name)}">
+        <button
+          type="button"
+          class="rail-platform-btn ${state.activeRightPlatform === p.id ? 'active' : ''} ${isSelected ? '' : 'rail-unselected'}"
+          data-rail-platform="${p.id}"
+          title="${esc(p.name)}${isSelected ? '（已选发布）' : '（未选中）'}"
+        >
           <span class="rail-platform-abbr" style="color:${p.color};">${esc(p.shortName.slice(0, 3))}</span>
           ${hasCustom ? `<span class="rail-dot-custom" title="已配置专属设置"></span>` : ''}
+          ${isSelected ? `<span class="rail-dot-selected" title="已选为目标发布平台"></span>` : ''}
         </button>
       `;
     })
@@ -555,11 +740,30 @@ function renderRightPlatformSettings() {
   badge.style.background = p.badgeBg;
   badge.style.color = p.color;
 
+  const selectedTargets = new Set(ensureTargetPlatforms(item, state.contentType));
+  const compat = isPlatformCompatible(pid, state.contentType);
+  const enableCb = document.getElementById('right-platform-enabled');
+  if (enableCb) {
+    enableCb.checked = compat && selectedTargets.has(pid);
+    enableCb.disabled = !compat;
+  }
+
   // 规则卡片 + 实时合规校验
   const effectiveTitle = (ov.title || item.title || '').trim();
   const effectiveDesc = (ov.description || item.description || '').trim();
   const effectiveTags = Array.isArray(ov.tags) && ov.tags.length > 0 ? ov.tags : item.tags || [];
   const warnings = [];
+
+  if (!compat) {
+    warnings.push(`${p.shortName} 仅支持视频发布，不支持当前“图文/动态”模式，已自动排除`);
+  } else if (state.contentType === 'video' && item.videoMeta) {
+    const pref = rule.preferredAspect || 'both';
+    if (item.videoMeta.orientation === 'portrait' && pref === 'landscape') {
+      warnings.push(`当前视频为竖屏 ${item.videoMeta.ratioLabel}，${p.shortName} 主打横屏 16:9（若不想发此平台，可取消勾选上方“发布到此平台”）`);
+    } else if (item.videoMeta.orientation === 'landscape' && pref === 'portrait') {
+      warnings.push(`当前视频为横屏 ${item.videoMeta.ratioLabel}，${p.shortName} 主打竖屏 9:16（若不想发此平台，可取消勾选上方“发布到此平台”）`);
+    }
+  }
 
   if (rule.hasTitle) {
     if (rule.titleMax && effectiveTitle.length > rule.titleMax) {
@@ -786,15 +990,53 @@ function updateCounters() {
   document.getElementById('desc-counter').textContent = `${descLen} / ${isImage ? 5000 : 1000}`;
 }
 
+function getActivePublishTargetPlatforms() {
+  if (state.contentType === 'image_text') {
+    return ensureTargetPlatforms(state.imageDraft, 'image_text');
+  }
+  const readyVideos = state.videoItems.filter((v) => v.videoPath);
+  const list = readyVideos.length > 0 ? readyVideos : [getActiveItem()];
+  const union = new Set();
+  for (const v of list) {
+    for (const pid of ensureTargetPlatforms(v, 'video')) {
+      union.add(pid);
+    }
+  }
+  return [...union];
+}
+
 function renderPublishModalAccountList() {
+  const showAll = Boolean(document.getElementById('pub-show-all-platforms')?.checked);
+  const activeTargetPlatforms = getActivePublishTargetPlatforms();
+  const targetSet = new Set(activeTargetPlatforms);
+
+  const barEl = document.getElementById('pub-target-platforms-bar');
+  if (barEl) {
+    if (activeTargetPlatforms.length > 0) {
+      const boundSet = new Set(getBoundPlatformIds());
+      const names = activeTargetPlatforms.map((pid) => getPlatform(pid).shortName).join('、');
+      const unbound = activeTargetPlatforms.filter((pid) => !boundSet.has(pid)).map((pid) => getPlatform(pid).shortName);
+      barEl.textContent =
+        `已筛选目标平台（${activeTargetPlatforms.length}个）：${names}` +
+        (unbound.length > 0 ? `（其中 ${unbound.join('、')} 暂未绑定账号）` : '');
+    } else {
+      barEl.textContent = '未限定目标平台（可在左侧“目标发布平台”中勾选，或勾选右上角“显示全部平台”）。';
+    }
+  }
+
+  const visibleAccounts =
+    showAll || activeTargetPlatforms.length === 0
+      ? state.accounts
+      : state.accounts.filter((a) => targetSet.has(a.platform));
+
   const groupBox = document.getElementById('pub-group-pills');
-  const groups = [...new Set(state.accounts.map((a) => a.group || '默认分组'))];
+  const groups = [...new Set(visibleAccounts.map((a) => a.group || '默认分组'))];
   groupBox.innerHTML =
     groups.length > 0
       ? `<span class="muted-xs" style="align-self:center;">按分组快选：</span>` +
         groups
           .map((g) => {
-            const count = state.accounts.filter((a) => (a.group || '默认分组') === g).length;
+            const count = visibleAccounts.filter((a) => (a.group || '默认分组') === g).length;
             return `<button type="button" class="group-pill" data-select-group="${esc(g)}">${esc(g)} (${count})</button>`;
           })
           .join('')
@@ -811,7 +1053,17 @@ function renderPublishModalAccountList() {
     return;
   }
 
-  container.innerHTML = state.accounts
+  if (visibleAccounts.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state" style="padding:18px;">
+        <p>你勾选的目标平台暂无已绑定账号</p>
+        <p class="muted-xs" style="margin-top:6px;">可先添加对应平台账号，或勾选上方“显示全部平台”选择其他账号</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = visibleAccounts
     .map((acc) => {
       const p = getPlatform(acc.platform);
       const checked = state.selectedAccountIds.has(acc.id);
@@ -852,6 +1104,16 @@ function openPublishModal(defaultScheduleLater = false) {
     }
     document.getElementById('publish-modal-title').textContent = '发布图文/动态 · 选择账号';
     document.getElementById('publish-modal-summary').textContent = `即将分发图文：${state.imageDraft.title || '未命名动态'}（共 ${state.imageDraft.images.length} 张图片）`;
+  }
+
+  // 默认按本次勾选的“目标发布平台”自动过滤并勾选对应的在线账号
+  const showAllCb = document.getElementById('pub-show-all-platforms');
+  if (showAllCb) showAllCb.checked = false;
+  const activeTargetSet = new Set(getActivePublishTargetPlatforms());
+  if (activeTargetSet.size > 0) {
+    const matchingAccounts = state.accounts.filter((a) => activeTargetSet.has(a.platform));
+    const matchingOnline = matchingAccounts.filter((a) => a.status === 'online');
+    state.selectedAccountIds = new Set((matchingOnline.length > 0 ? matchingOnline : matchingAccounts).map((a) => a.id));
   }
 
   const schedRadio = document.querySelector(`input[name="scheduleType"][value="${defaultScheduleLater ? 'later' : 'now'}"]`);
@@ -1402,12 +1664,15 @@ async function uploadMultipleVideos(fileList, replaceCurrent = false) {
     const defaultTitle = (res.videoName || '').replace(/\.[^.]+$/, '').slice(0, 30);
 
     const active = getActiveItem();
+    let targetItem = active;
     if (i === 0 && (replaceCurrent || !active.videoPath)) {
       active.videoPath = res.videoPath;
       active.videoName = res.videoName;
       active.videoUrl = res.videoUrl;
+      active.videoMeta = null;
       if (!active.title) active.title = defaultTitle;
       if (!active.description) active.description = defaultTitle;
+      targetItem = active;
     } else {
       const next = createEmptyPublishItem(state.settings.platformPreferences);
       next.videoPath = res.videoPath;
@@ -1417,10 +1682,26 @@ async function uploadMultipleVideos(fileList, replaceCurrent = false) {
       next.description = defaultTitle;
       state.videoItems.push(next);
       state.activeVideoIndex = state.videoItems.length - 1;
+      targetItem = next;
+    }
+
+    // 自动探测视频真实宽高与横竖屏比例，并智能匹配目标平台
+    const meta = await probeVideoMetadata(res.videoUrl);
+    if (meta) {
+      targetItem.videoMeta = meta;
+      if (!targetItem.targetPlatformsCustomized) {
+        targetItem.targetPlatforms = computeDefaultTargetPlatforms('video', meta);
+      }
     }
     renderPublishStudio();
   }
-  toast(`已成功导入 ${files.length} 个视频！`, 'success');
+  const activeMeta = getActiveItem().videoMeta;
+  if (files.length === 1 && activeMeta) {
+    const ori = activeMeta.orientation === 'landscape' ? '横屏' : activeMeta.orientation === 'portrait' ? '竖屏' : '方形';
+    toast(`已导入视频（${ori} ${activeMeta.ratioLabel}，${activeMeta.width}×${activeMeta.height}），已自动匹配适配平台！`, 'success');
+  } else {
+    toast(`已成功导入 ${files.length} 个视频！`, 'success');
+  }
 }
 
 async function triggerAIRewrite(btnEl) {
@@ -1429,8 +1710,14 @@ async function triggerAIRewrite(btnEl) {
     toast('请先填写标题或简介，AI 才能为你改写各平台专属文案', 'warn');
     return;
   }
+  const selectedTargets = ensureTargetPlatforms(item, state.contentType);
   const boundPlatforms = [...new Set(state.accounts.map((a) => a.platform))];
-  const targetPlatforms = boundPlatforms.length > 0 ? boundPlatforms : ['douyin', 'kuaishou', 'channels', 'xiaohongshu', 'bilibili'];
+  const targetPlatforms =
+    selectedTargets.length > 0
+      ? selectedTargets
+      : boundPlatforms.length > 0
+      ? boundPlatforms
+      : ['douyin', 'kuaishou', 'channels', 'xiaohongshu', 'bilibili'];
 
   const oldText = btnEl.textContent;
   btnEl.disabled = true;
@@ -1497,9 +1784,75 @@ function bindEvents() {
       return;
     }
 
+    const togglePlatBtn = e.target.closest('[data-toggle-target-platform]');
+    if (togglePlatBtn && !togglePlatBtn.disabled) {
+      const pid = togglePlatBtn.dataset.toggleTargetPlatform;
+      const item = getActiveItem();
+      const list = new Set(ensureTargetPlatforms(item, state.contentType));
+      if (list.has(pid)) {
+        list.delete(pid);
+      } else {
+        list.add(pid);
+        state.activeRightPlatform = pid;
+      }
+      item.targetPlatforms = [...list];
+      item.targetPlatformsCustomized = true;
+      renderTargetPlatformsPanel();
+      renderRightPlatformRail();
+      renderRightPlatformSettings();
+      return;
+    }
+
+    const platPresetBtn = e.target.closest('[data-plat-preset]');
+    if (platPresetBtn) {
+      const preset = platPresetBtn.dataset.platPreset;
+      const item = getActiveItem();
+      const compatAll = state.platforms
+        .filter((p) => isPlatformCompatible(p.id, state.contentType))
+        .map((p) => p.id);
+      const boundCompat = getBoundPlatformIds().filter((pid) => compatAll.includes(pid));
+      const pool = boundCompat.length > 0 ? boundCompat : compatAll;
+
+      let next = [];
+      if (preset === 'clear') {
+        next = [];
+      } else if (preset === 'all') {
+        next = compatAll;
+      } else if (preset === 'bound') {
+        next = boundCompat;
+        if (next.length === 0) toast('当前暂无已绑定且支持该类型的平台，已清空选择', 'info');
+      } else if (preset === 'smart') {
+        next = computeDefaultTargetPlatforms(state.contentType, item.videoMeta);
+      } else if (preset === 'landscape') {
+        next = pool.filter((pid) => {
+          const pref = getRule(pid).preferredAspect || 'both';
+          return pref === 'landscape' || pref === 'both';
+        });
+      } else if (preset === 'portrait') {
+        next = pool.filter((pid) => {
+          const pref = getRule(pid).preferredAspect || 'both';
+          return pref === 'portrait' || pref === 'both';
+        });
+      }
+      item.targetPlatforms = [...new Set(next)];
+      item.targetPlatformsCustomized = true;
+      if (item.targetPlatforms.length > 0 && !item.targetPlatforms.includes(state.activeRightPlatform)) {
+        state.activeRightPlatform = item.targetPlatforms[0];
+      }
+      renderTargetPlatformsPanel();
+      renderRightPlatformRail();
+      renderRightPlatformSettings();
+      return;
+    }
+
     const typeTab = e.target.closest('[data-content-type]');
     if (typeTab) {
       state.contentType = typeTab.dataset.contentType;
+      const item = getActiveItem();
+      const validTargets = ensureTargetPlatforms(item, state.contentType);
+      if (validTargets.length > 0 && !isPlatformCompatible(state.activeRightPlatform, state.contentType)) {
+        state.activeRightPlatform = validTargets[0];
+      }
       renderPublishStudio();
       return;
     }
@@ -1583,7 +1936,13 @@ function bindEvents() {
     const groupBtn = e.target.closest('[data-select-group]');
     if (groupBtn) {
       const groupName = groupBtn.dataset.selectGroup;
-      const groupAccs = state.accounts.filter((a) => (a.group || '默认分组') === groupName);
+      const showAll = Boolean(document.getElementById('pub-show-all-platforms')?.checked);
+      const targetSet = new Set(getActivePublishTargetPlatforms());
+      const pool =
+        showAll || targetSet.size === 0
+          ? state.accounts
+          : state.accounts.filter((a) => targetSet.has(a.platform));
+      const groupAccs = pool.filter((a) => (a.group || '默认分组') === groupName);
       const allSelected = groupAccs.every((a) => state.selectedAccountIds.has(a.id));
       for (const a of groupAccs) {
         if (allSelected) state.selectedAccountIds.delete(a.id);
@@ -1730,6 +2089,8 @@ function bindEvents() {
           images: [...(d.images || [])],
           coverPath: d.coverPath || '',
           coverUrl: d.coverUrl || '',
+          targetPlatforms: Array.isArray(d.targetPlatforms) ? [...d.targetPlatforms] : null,
+          targetPlatformsCustomized: Array.isArray(d.targetPlatforms),
           platformOverrides: JSON.parse(JSON.stringify(d.platformOverrides || {}))
         };
       } else {
@@ -1743,6 +2104,8 @@ function bindEvents() {
         loaded.videoUrl = d.videoUrl || '';
         loaded.coverPath = d.coverPath || '';
         loaded.coverUrl = d.coverUrl || '';
+        loaded.targetPlatforms = Array.isArray(d.targetPlatforms) ? [...d.targetPlatforms] : null;
+        loaded.targetPlatformsCustomized = Array.isArray(d.targetPlatforms);
         loaded.platformOverrides = JSON.parse(JSON.stringify(d.platformOverrides || {}));
         state.videoItems[state.activeVideoIndex] = loaded;
       }
@@ -1902,6 +2265,7 @@ function bindEvents() {
     item.videoPath = '';
     item.videoName = '';
     item.videoUrl = '';
+    item.videoMeta = null;
     renderPublishStudio();
   });
 
@@ -1916,6 +2280,7 @@ function bindEvents() {
       item.videoPath = res.videoPath;
       item.videoName = res.videoName;
       item.videoUrl = '';
+      item.videoMeta = null;
       if (!item.title) item.title = res.videoName.replace(/\.[^.]+$/, '').slice(0, 30);
       renderPublishStudio();
       toast(`路径有效：${res.videoName}（${(res.size / 1024 / 1024).toFixed(1)} MB）`, 'success');
@@ -2047,6 +2412,30 @@ function bindEvents() {
     }
     renderPublishStudio();
     toast('已恢复该平台默认设置', 'info');
+  });
+
+  document.getElementById('right-platform-enabled').addEventListener('change', (e) => {
+    const pid = state.activeRightPlatform;
+    const item = getActiveItem();
+    const list = new Set(ensureTargetPlatforms(item, state.contentType));
+    if (e.target.checked && isPlatformCompatible(pid, state.contentType)) {
+      list.add(pid);
+    } else {
+      list.delete(pid);
+    }
+    item.targetPlatforms = [...list];
+    item.targetPlatformsCustomized = true;
+    renderTargetPlatformsPanel();
+    renderRightPlatformRail();
+  });
+
+  document.getElementById('btn-batch-platforms').addEventListener('click', () => {
+    const activeTargets = [...ensureTargetPlatforms(getActiveItem(), 'video')];
+    for (const v of state.videoItems) {
+      v.targetPlatforms = [...activeTargets];
+      v.targetPlatformsCustomized = true;
+    }
+    toast(`已将当前勾选的 ${activeTargets.length} 个目标平台同步到全部 ${state.videoItems.length} 个视频`, 'success');
   });
 
   // Cover upload & Frame picker modal
@@ -2505,6 +2894,7 @@ function bindEvents() {
           title: item.title,
           description: item.description,
           tags: item.tags || [],
+          targetPlatforms: ensureTargetPlatforms(item, state.contentType),
           platformOverrides: item.platformOverrides || {},
           videoPath: item.videoPath || '',
           videoName: item.videoName || '',
@@ -2539,6 +2929,8 @@ function bindEvents() {
         images: [],
         coverPath: '',
         coverUrl: '',
+        targetPlatforms: null,
+        targetPlatformsCustomized: false,
         platformOverrides: createEmptyPublishItem(state.settings.platformPreferences).platformOverrides
       };
     } else {
@@ -2559,13 +2951,23 @@ function bindEvents() {
     renderPublishModalAccountList();
   });
 
+  document.getElementById('pub-show-all-platforms').addEventListener('change', () => {
+    renderPublishModalAccountList();
+  });
+
   document.getElementById('btn-select-online').addEventListener('click', () => {
+    const showAll = Boolean(document.getElementById('pub-show-all-platforms')?.checked);
+    const targetSet = new Set(getActivePublishTargetPlatforms());
+    const pool =
+      showAll || targetSet.size === 0
+        ? state.accounts
+        : state.accounts.filter((a) => targetSet.has(a.platform));
     state.selectedAccountIds.clear();
-    for (const acc of state.accounts) {
+    for (const acc of pool) {
       if (acc.status === 'online') state.selectedAccountIds.add(acc.id);
     }
     if (state.selectedAccountIds.size === 0) {
-      state.accounts.forEach((a) => state.selectedAccountIds.add(a.id));
+      pool.forEach((a) => state.selectedAccountIds.add(a.id));
     }
     renderPublishModalAccountList();
   });
@@ -2646,26 +3048,39 @@ function bindEvents() {
           });
           toast('视频分发任务已创建！', 'success');
         } else {
+          const showAll = Boolean(document.getElementById('pub-show-all-platforms')?.checked);
+          const batchPayload = readyVideos.map((v) => {
+            let videoAccountIds = accountIds;
+            if (!showAll) {
+              const vTargets = new Set(ensureTargetPlatforms(v, 'video'));
+              if (vTargets.size > 0) {
+                const filtered = accountIds.filter((id) => {
+                  const acc = state.accounts.find((a) => a.id === id);
+                  return acc && vTargets.has(acc.platform);
+                });
+                if (filtered.length > 0) videoAccountIds = filtered;
+              }
+            }
+            return {
+              contentType: 'video',
+              title: v.title,
+              description: v.description,
+              tags: v.tags || [],
+              platformOverrides: v.platformOverrides || {},
+              videoPath: v.videoPath,
+              videoName: v.videoName,
+              coverPath: v.coverPath || '',
+              coverUrl: v.coverUrl || '',
+              accountIds: videoAccountIds,
+              publishMode,
+              scheduledAt
+            };
+          });
           await api('/api/tasks/batch', {
             method: 'POST',
-            body: JSON.stringify({
-              tasks: readyVideos.map((v) => ({
-                contentType: 'video',
-                title: v.title,
-                description: v.description,
-                tags: v.tags || [],
-                platformOverrides: v.platformOverrides || {},
-                videoPath: v.videoPath,
-                videoName: v.videoName,
-                coverPath: v.coverPath || '',
-                coverUrl: v.coverUrl || '',
-                accountIds,
-                publishMode,
-                scheduledAt
-              }))
-            })
+            body: JSON.stringify({ tasks: batchPayload })
           });
-          toast(`已批量创建 ${readyVideos.length} 个视频分发任务！`, 'success');
+          toast(`已批量创建 ${readyVideos.length} 个视频分发任务（已按各自目标平台智能路由账号）！`, 'success');
         }
       }
       closePublishModal();

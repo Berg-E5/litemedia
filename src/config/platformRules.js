@@ -5,6 +5,9 @@
 export const PLATFORM_RULES = {
   douyin: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     supportsMusic: true,
     titleLabel: '作品标题（选填）',
     titleMin: 0,
@@ -50,6 +53,9 @@ export const PLATFORM_RULES = {
 
   channels: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     supportsMusic: false,
     titleLabel: '视频号短标题（6~16字，禁止标点）',
     titleMin: 6,
@@ -98,6 +104,9 @@ export const PLATFORM_RULES = {
 
   xiaohongshu: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     supportsMusic: false,
     titleLabel: '笔记标题（严格 ≤ 20 字）',
     titleMin: 0,
@@ -138,6 +147,9 @@ export const PLATFORM_RULES = {
 
   kuaishou: {
     hasTitle: false,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     supportsMusic: false,
     titleLabel: '',
     titleMin: 0,
@@ -195,6 +207,9 @@ export const PLATFORM_RULES = {
 
   bilibili: {
     hasTitle: true,
+    supportsImageText: false,
+    preferredAspect: 'landscape',
+    aspectLabel: '横屏 16:9',
     titleLabel: '稿件标题（≤ 80 字）',
     titleMin: 1,
     titleMax: 80,
@@ -250,6 +265,9 @@ export const PLATFORM_RULES = {
 
   xigua: {
     hasTitle: true,
+    supportsImageText: false,
+    preferredAspect: 'landscape',
+    aspectLabel: '横屏 16:9',
     titleLabel: '视频标题（5~30字）',
     titleMin: 5,
     titleMax: 30,
@@ -266,6 +284,9 @@ export const PLATFORM_RULES = {
 
   toutiao: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     titleLabel: '头条标题（5~30字）',
     titleMin: 5,
     titleMax: 30,
@@ -282,6 +303,9 @@ export const PLATFORM_RULES = {
 
   baijiahao: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     titleLabel: '百家号标题（6~40字）',
     titleMin: 6,
     titleMax: 40,
@@ -315,6 +339,9 @@ export const PLATFORM_RULES = {
 
   weibo: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     titleLabel: '微博视频标题（≤ 40 字）',
     titleMin: 0,
     titleMax: 40,
@@ -344,6 +371,9 @@ export const PLATFORM_RULES = {
 
   zhihu: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'landscape',
+    aspectLabel: '推荐横屏',
     titleLabel: '知乎标题（≤ 50 字）',
     titleMin: 2,
     titleMax: 50,
@@ -371,6 +401,9 @@ export const PLATFORM_RULES = {
 
   wechat_mp: {
     hasTitle: true,
+    supportsImageText: true,
+    preferredAspect: 'landscape',
+    aspectLabel: '推荐横屏',
     titleLabel: '公众号标题（≤ 64 字）',
     titleMin: 1,
     titleMax: 64,
@@ -388,6 +421,9 @@ export const PLATFORM_RULES = {
 
   youtube: {
     hasTitle: true,
+    supportsImageText: false,
+    preferredAspect: 'both',
+    aspectLabel: '16:9 / Shorts',
     titleLabel: 'YouTube Title (≤ 100 chars)',
     titleMin: 1,
     titleMax: 100,
@@ -425,6 +461,9 @@ export const PLATFORM_RULES = {
 
   tiktok: {
     hasTitle: false,
+    supportsImageText: false,
+    preferredAspect: 'portrait',
+    aspectLabel: '竖屏 9:16',
     supportsMusic: true,
     titleLabel: '',
     titleMin: 0,
@@ -452,6 +491,9 @@ export const PLATFORM_RULES = {
 
   x: {
     hasTitle: false,
+    supportsImageText: true,
+    preferredAspect: 'both',
+    aspectLabel: '横竖均可',
     titleLabel: '',
     titleMin: 0,
     titleMax: 0,
@@ -479,6 +521,9 @@ export const PLATFORM_RULES = {
 // 其余综合资讯自媒体（企鹅号/搜狐号/网易号/大鱼号/爱奇艺号/一点号）共享标准资讯平台规则模板
 const STANDARD_MEDIA_RULE = {
   hasTitle: true,
+  supportsImageText: true,
+  preferredAspect: 'landscape',
+  aspectLabel: '推荐横屏',
   titleLabel: '平台独立标题（5~40字）',
   titleMin: 5,
   titleMax: 40,
@@ -509,7 +554,11 @@ const STANDARD_MEDIA_RULE = {
 };
 
 for (const pid of ['qie', 'sohu', 'netease', 'dayu', 'iqiyi', 'yidian']) {
-  PLATFORM_RULES[pid] = { ...STANDARD_MEDIA_RULE };
+  PLATFORM_RULES[pid] = {
+    ...STANDARD_MEDIA_RULE,
+    supportsImageText: pid !== 'iqiyi',
+    aspectLabel: pid === 'iqiyi' ? '横屏 16:9' : '推荐横屏'
+  };
 }
 
 export function getPlatformRule(platformId) {

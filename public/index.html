@@ -71,7 +71,7 @@
           <span id="sse-text">本地引擎已连接</span>
         </div>
         <div class="sidebar-version-row">
-          <span class="version-chip" id="sidebar-version-label">v1.2.1</span>
+          <span class="version-chip" id="sidebar-version-label">v1.2.2</span>
           <button type="button" class="update-chip-btn" id="btn-sidebar-check-update">检查更新</button>
         </div>
         <div class="engine-hint">100% 本地物理隔离 · 永久免费</div>
@@ -196,7 +196,10 @@
                 <!-- 已选视频时的清晰文件卡片（易媒同款） -->
                 <div class="video-ready-card" id="video-ready-card" style="display:none;">
                   <div class="video-ready-title" id="video-file-name"></div>
-                  <div class="video-ready-status">✅ 视频添加成功</div>
+                  <div class="video-ready-status-row">
+                    <span class="video-ready-status">✅ 视频添加成功</span>
+                    <span class="video-aspect-badge" id="video-aspect-badge" style="display:none;"></span>
+                  </div>
                   <div class="video-ready-actions">
                     <button type="button" class="btn btn-sm btn-primary-soft" id="btn-change-video">重新添加</button>
                     <button type="button" class="btn btn-sm btn-secondary" id="btn-reveal-file">📂 打开文件路径</button>
@@ -222,6 +225,27 @@
                   <div>2. 百家号建议话题不超过 3 个；单张图片建议不超过 5MB，最多可上传 35 张图片。</div>
                   <div>3. 支持一键分发至抖音图文、小红书、快手图文、视频号图文、微博、头条、百家、知乎、公众号、爱奇艺、网易等。</div>
                 </div>
+              </div>
+
+              <!-- 目标发布平台选择（按视频/图文、横屏16:9/竖屏9:16灵活勾选） -->
+              <div class="target-platforms-card" id="target-platforms-panel">
+                <div class="target-platforms-header">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong style="font-size:13px;">目标发布平台</strong>
+                    <span class="badge-subtle" id="target-platforms-count">已选 0 个</span>
+                  </div>
+                  <div class="target-platforms-presets" id="target-platforms-presets">
+                    <button type="button" class="batch-chip" data-plat-preset="smart" title="按当前视频画面比例（横屏/竖屏）或图文能力自动筛选">智能匹配</button>
+                    <button type="button" class="batch-chip" data-plat-preset="bound" title="仅勾选已绑定账号且支持当前类型的平台">已绑平台</button>
+                    <button type="button" class="batch-chip" id="btn-preset-landscape" data-plat-preset="landscape">横屏 16:9</button>
+                    <button type="button" class="batch-chip" id="btn-preset-portrait" data-plat-preset="portrait">竖屏 9:16</button>
+                    <button type="button" class="batch-chip" data-plat-preset="all">全选可用</button>
+                    <button type="button" class="batch-chip" id="btn-batch-platforms" style="display:none;" title="将当前勾选的目标平台同步到全部待发视频">同步到全部视频</button>
+                    <button type="button" class="batch-chip" data-plat-preset="clear">清空</button>
+                  </div>
+                </div>
+                <div class="target-platforms-grid" id="target-platforms-grid"></div>
+                <div class="muted-xs" id="target-platforms-hint" style="margin-top:6px;"></div>
               </div>
 
               <!-- 标题 -->
@@ -266,7 +290,13 @@
               <div class="yimei-platform-settings">
                 <div class="yimei-right-header">
                   <span class="yimei-right-tab active">发布设置</span>
-                  <span class="platform-pill" id="active-setting-platform-badge"></span>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="right-enable-platform" title="勾选后本次发布包含该平台，取消勾选则跳过该平台">
+                      <input type="checkbox" id="right-platform-enabled" />
+                      <span>发布到此平台</span>
+                    </label>
+                    <span class="platform-pill" id="active-setting-platform-badge"></span>
+                  </div>
                 </div>
 
                 <!-- 平台专属规则与实时合规校验 -->
@@ -512,7 +542,7 @@
               <div class="card">
                 <div class="card-header">
                   <h3>软件版本与在线更新</h3>
-                  <span class="badge-subtle" id="settings-current-version">v1.2.1</span>
+                  <span class="badge-subtle" id="settings-current-version">v1.2.2</span>
                 </div>
                 <p class="muted" id="settings-update-summary" style="margin-bottom: 12px;">
                   支持自动检测 GitHub Releases 最新版本，一键静默下载安装包并重启升级（你的账号与草稿数据完全保留）。
@@ -593,11 +623,16 @@
         <div class="publish-summary-banner" id="publish-modal-summary"></div>
         <div class="card-header" style="margin-bottom:8px;">
           <strong style="font-size:13.5px;">勾选要分发的目标账号</strong>
-          <div class="inline-actions">
+          <div class="inline-actions" style="align-items:center;">
+            <label class="switch-row" style="font-size:12px;margin-right:4px;">
+              <input type="checkbox" id="pub-show-all-platforms" />
+              <span>显示全部平台</span>
+            </label>
             <button type="button" class="btn-link" id="btn-select-online">全选在线</button>
             <button type="button" class="btn-link" id="btn-select-clear">清空</button>
           </div>
         </div>
+        <div id="pub-target-platforms-bar" class="muted-xs" style="margin-bottom:8px;"></div>
         <div id="pub-group-pills" class="group-quick-pills"></div>
         <div id="pub-account-selector" class="account-selector-list" style="max-height:220px; margin-bottom:14px;"></div>
 
@@ -729,7 +764,7 @@
       </div>
       <div class="modal-body">
         <div class="update-version-row">
-          <span class="badge-subtle" id="update-version-badge">当前版本 v1.2.1</span>
+          <span class="badge-subtle" id="update-version-badge">当前版本 v1.2.2</span>
           <span class="muted-xs" id="update-published-at"></span>
         </div>
         <div class="update-status-banner" id="update-status-banner">正在连接 GitHub 检查最新版本...</div>

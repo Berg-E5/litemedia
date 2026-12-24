@@ -289,6 +289,7 @@ app.post('/api/drafts', (req, res) => {
     title: String(body.title || '').trim() || '未命名草稿',
     description: String(body.description || ''),
     tags: Array.isArray(body.tags) ? body.tags : [],
+    targetPlatforms: Array.isArray(body.targetPlatforms) ? body.targetPlatforms : null,
     platformOverrides: body.platformOverrides && typeof body.platformOverrides === 'object' ? body.platformOverrides : {},
     videoPath: body.videoPath || '',
     videoName: body.videoName || '',
