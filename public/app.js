@@ -14,6 +14,10 @@ function createEmptyPublishItem(prefs = {}) {
     videoPath: '',
     videoName: '',
     videoUrl: '',
+    originalVideoPath: '',
+    originalVideoName: '',
+    originalVideoUrl: '',
+    mixedBgmTitle: '',
     videoMeta: null, // { width, height, orientation: 'landscape'|'portrait'|'square', ratioLabel }
     coverPath: '',
     coverUrl: '',
@@ -48,7 +52,7 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
-  appVersion: '1.2.4',
+  appVersion: '1.2.5',
   updateState: null,
   platforms: [],
   platformRules: {},
@@ -456,6 +460,16 @@ function renderPublishStudio() {
         aspectBadge.textContent = `📐 ${item.videoMeta.width}×${item.videoMeta.height} · ${oriText} ${item.videoMeta.ratioLabel}`;
       } else {
         aspectBadge.style.display = 'none';
+      }
+      const bgmBadge = document.getElementById('video-bgm-badge');
+      const restoreBtn = document.getElementById('btn-restore-orig-video');
+      if (item.mixedBgmTitle) {
+        bgmBadge.style.display = 'inline-flex';
+        bgmBadge.textContent = `🎵 已混音配乐：${item.mixedBgmTitle}`;
+        restoreBtn.style.display = item.originalVideoPath ? 'inline-flex' : 'none';
+      } else {
+        bgmBadge.style.display = 'none';
+        restoreBtn.style.display = 'none';
       }
     }
     document.getElementById('pub-video-path').value = item.videoPath || '';
@@ -865,12 +879,18 @@ function renderRightPlatformSettings() {
         audioEl.style.display = 'none';
         audioEl.removeAttribute('src');
       }
+      const mixRightBtn = document.getElementById('btn-mix-right-music');
+      if (mixRightBtn) {
+        mixRightBtn.style.display = state.contentType === 'video' && Boolean(item.videoPath) ? 'inline-flex' : 'none';
+      }
     } else {
       trigger.classList.remove('has-music');
       disp.textContent = '🎵 点击添加合适作品风格音乐';
       clearBtn.style.display = 'none';
       audioEl.style.display = 'none';
       audioEl.removeAttribute('src');
+      const mixRightBtn = document.getElementById('btn-mix-right-music');
+      if (mixRightBtn) mixRightBtn.style.display = 'none';
     }
   } else {
     musicGroup.style.display = 'none';
@@ -1669,6 +1689,10 @@ async function uploadMultipleVideos(fileList, replaceCurrent = false) {
       active.videoPath = res.videoPath;
       active.videoName = res.videoName;
       active.videoUrl = res.videoUrl;
+      active.originalVideoPath = '';
+      active.originalVideoName = '';
+      active.originalVideoUrl = '';
+      active.mixedBgmTitle = '';
       active.videoMeta = null;
       if (!active.title) active.title = defaultTitle;
       if (!active.description) active.description = defaultTitle;
@@ -2265,8 +2289,26 @@ function bindEvents() {
     item.videoPath = '';
     item.videoName = '';
     item.videoUrl = '';
+    item.originalVideoPath = '';
+    item.originalVideoName = '';
+    item.originalVideoUrl = '';
+    item.mixedBgmTitle = '';
     item.videoMeta = null;
     renderPublishStudio();
+  });
+
+  document.getElementById('btn-restore-orig-video').addEventListener('click', () => {
+    const item = getActiveItem();
+    if (!item.originalVideoPath) return;
+    item.videoPath = item.originalVideoPath;
+    item.videoName = item.originalVideoName;
+    item.videoUrl = item.originalVideoUrl;
+    item.originalVideoPath = '';
+    item.originalVideoName = '';
+    item.originalVideoUrl = '';
+    item.mixedBgmTitle = '';
+    renderPublishStudio();
+    toast('已还原为未混音的原视频！', 'info');
   });
 
   document.getElementById('btn-validate-path').addEventListener('click', async () => {
@@ -2483,6 +2525,7 @@ function bindEvents() {
   // Music picker modal（按当前平台定制专属分类与热歌榜 + 实时搜歌 + 双引擎试听 + 本地曲库）
   const musicModalState = {
     platform: 'douyin',
+    forMix: false,
     accountId: '',
     categories: [],
     activeCategory: '',
@@ -2490,6 +2533,80 @@ function bindEvents() {
     playingId: null,
     pickedTrack: null
   };
+
+  // 全平台视频 BGM 混音状态
+  const bgmMixState = {
+    music: null
+  };
+
+  function renderBgmMixModal() {
+    const m = bgmMixState.music;
+    const titleEl = document.getElementById('mix-music-title');
+    const subEl = document.getElementById('mix-music-sub');
+    const audioEl = document.getElementById('mix-music-audio');
+    if (m && (m.query || m.fileName)) {
+      titleEl.textContent = m.artist ? `${m.query} - ${m.artist}` : m.query || m.fileName;
+      subEl.textContent = m.filePath ? `本地音频：${m.fileName || m.query}` : '在线曲库音频（混音时自动拉取无损混入视频音轨）';
+      const src = m.previewUrl || m.fileUrl || '';
+      if (src) {
+        audioEl.style.display = 'block';
+        const full = src.startsWith('http') ? src : new URL(src, location.origin).href;
+        if (audioEl.src !== full) audioEl.src = full;
+      } else {
+        audioEl.style.display = 'none';
+      }
+    } else {
+      titleEl.textContent = '暂未选择背景音乐';
+      subEl.textContent = '请先点右侧“曲库选歌”挑一首热门 BGM，或点“本地音频”上传 MP3/WAV';
+      audioEl.style.display = 'none';
+      audioEl.removeAttribute('src');
+    }
+
+    const item = getActiveItem();
+    const previewWrap = document.getElementById('mix-preview-wrap');
+    const resultPlayer = document.getElementById('mix-result-player');
+    const resultMeta = document.getElementById('mix-result-meta');
+    const runBtn = document.getElementById('btn-run-bgm-mix');
+    if (item.mixedBgmTitle && item.videoUrl) {
+      previewWrap.style.display = 'block';
+      resultMeta.textContent = `当前成品：${item.videoName}`;
+      const fullVid = new URL(item.videoUrl, location.origin).href;
+      if (resultPlayer.src !== fullVid) resultPlayer.src = fullVid;
+      runBtn.textContent = '🔄 调整参数重新混音';
+    } else {
+      previewWrap.style.display = 'none';
+      resultPlayer.pause();
+      resultPlayer.removeAttribute('src');
+      runBtn.textContent = '⚡ 开始混音合成';
+    }
+  }
+
+  function openBgmMixModal(presetMusic = null) {
+    const item = getActiveItem();
+    if (state.contentType !== 'video' || !item.videoPath) {
+      toast('请先在发布工作台导入一个视频文件，再进行视频配乐混音', 'warn');
+      return;
+    }
+    if (presetMusic) {
+      bgmMixState.music = presetMusic;
+    } else if (!bgmMixState.music) {
+      // 自动继承右侧抖音/TikTok 已选的音乐（如有）
+      const douyinMusic =
+        item.platformOverrides?.douyin?.music ||
+        item.platformOverrides?.tiktok?.music ||
+        state.settings.platformPreferences?.douyin?.music ||
+        null;
+      if (douyinMusic) bgmMixState.music = { ...douyinMusic };
+    }
+    renderBgmMixModal();
+    document.getElementById('bgm-mix-modal').style.display = 'flex';
+  }
+
+  function closeBgmMixModal() {
+    document.getElementById('mix-music-audio')?.pause();
+    document.getElementById('mix-result-player')?.pause();
+    document.getElementById('bgm-mix-modal').style.display = 'none';
+  }
 
   function fmtDur(sec) {
     if (!sec) return '本地';
@@ -2652,14 +2769,21 @@ function bindEvents() {
     }
   }
 
-  async function openMusicModal() {
-    const pid = state.activeRightPlatform;
+  async function openMusicModal(opts = {}) {
+    const forMix = Boolean(opts && opts.forMix);
+    musicModalState.forMix = forMix;
+    const pid = forMix ? 'douyin' : state.activeRightPlatform;
     musicModalState.platform = pid;
     const item = getActiveItem();
-    const cur = item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
-    document.getElementById('music-modal-title').textContent = `🎵 ${getPlatform(pid).shortName}专属曲库（热歌榜 / 分类 / 搜歌试听）`;
+    const cur = forMix
+      ? bgmMixState.music
+      : item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
+    document.getElementById('music-modal-title').textContent = forMix
+      ? '🎵 选择要混音进视频的背景音乐（全平台通用）'
+      : `🎵 ${getPlatform(pid).shortName}专属曲库（热歌榜 / 分类 / 搜歌试听）`;
     document.getElementById('music-query-input').value = cur?.query || '';
     document.getElementById('music-apply-all').checked = false;
+    document.getElementById('music-apply-all').closest('label').style.display = forMix ? 'none' : 'inline-flex';
     musicModalState.pickedTrack = cur?.query
       ? {
           id: cur.id || 'prev',
@@ -2702,7 +2826,110 @@ function bindEvents() {
     document.getElementById('music-modal').style.display = 'none';
   }
 
-  document.getElementById('btn-open-music-modal').addEventListener('click', openMusicModal);
+  document.getElementById('btn-open-music-modal').addEventListener('click', () => openMusicModal({ forMix: false }));
+  document.getElementById('btn-open-bgm-mix').addEventListener('click', () => openBgmMixModal());
+  document.getElementById('btn-mix-right-music').addEventListener('click', () => {
+    const item = getActiveItem();
+    const pid = state.activeRightPlatform;
+    const m = item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
+    openBgmMixModal(m);
+  });
+  document.getElementById('bgm-mix-modal-close').addEventListener('click', closeBgmMixModal);
+  document.getElementById('bgm-mix-modal-cancel').addEventListener('click', closeBgmMixModal);
+  document.getElementById('btn-mix-pick-library').addEventListener('click', () => {
+    openMusicModal({ forMix: true });
+  });
+
+  const mixLocalAudioInput = document.getElementById('mix-local-audio-input');
+  document.getElementById('btn-mix-upload-local').addEventListener('click', () => mixLocalAudioInput.click());
+  mixLocalAudioInput.addEventListener('change', async () => {
+    const file = mixLocalAudioInput.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      toast('正在导入本地音频...', 'info');
+      const res = await api('/api/media/audio', { method: 'POST', body: fd });
+      bgmMixState.music = {
+        id: `local_${res.fileName}`,
+        query: res.fileName.replace(/\.[^.]+$/, ''),
+        artist: '本地音频',
+        previewUrl: res.fileUrl,
+        filePath: res.filePath,
+        fileUrl: res.fileUrl,
+        fileName: res.fileName
+      };
+      renderBgmMixModal();
+      toast('本地音频已就绪，点击“开始混音合成”即可生成全平台配乐视频！', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    mixLocalAudioInput.value = '';
+  });
+
+  document.getElementById('mix-orig-vol').addEventListener('input', (e) => {
+    document.getElementById('mix-orig-vol-val').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('mix-bgm-vol').addEventListener('input', (e) => {
+    document.getElementById('mix-bgm-vol-val').textContent = `${e.target.value}%`;
+  });
+
+  document.getElementById('btn-run-bgm-mix').addEventListener('click', async () => {
+    const item = getActiveItem();
+    if (!item.videoPath) return toast('请先导入视频', 'error');
+    if (!bgmMixState.music || (!bgmMixState.music.query && !bgmMixState.music.filePath && !bgmMixState.music.previewUrl)) {
+      return toast('请先点“曲库选歌”或“本地音频”选择一首背景音乐', 'warn');
+    }
+
+    // 永远基于最原始的未混音视频进行混音，确保反复调节音量不会叠加失真
+    const sourcePath = item.originalVideoPath || item.videoPath;
+    const sourceName = item.originalVideoName || item.videoName;
+    const sourceUrl = item.originalVideoUrl || item.videoUrl;
+
+    const btn = document.getElementById('btn-run-bgm-mix');
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ 正在混音合成（画面无损直通）...';
+
+    try {
+      const res = await api('/api/media/mix-bgm', {
+        method: 'POST',
+        body: JSON.stringify({
+          videoPath: sourcePath,
+          videoName: sourceName,
+          music: bgmMixState.music,
+          originalVolume: Number(document.getElementById('mix-orig-vol').value) / 100,
+          bgmVolume: Number(document.getElementById('mix-bgm-vol').value) / 100,
+          loopBgm: document.getElementById('mix-loop-bgm').checked,
+          fadeOut: document.getElementById('mix-fade-out').checked
+        })
+      });
+
+      if (!item.originalVideoPath) {
+        item.originalVideoPath = sourcePath;
+        item.originalVideoName = sourceName;
+        item.originalVideoUrl = sourceUrl;
+      }
+      item.videoPath = res.videoPath;
+      item.videoName = res.videoName;
+      item.videoUrl = res.videoUrl;
+      item.mixedBgmTitle = res.bgmTitle || bgmMixState.music.query || '背景音乐';
+
+      if (document.getElementById('mix-clear-douyin-bgm').checked && item.platformOverrides) {
+        if (item.platformOverrides.douyin?.music) delete item.platformOverrides.douyin.music;
+        if (item.platformOverrides.tiktok?.music) delete item.platformOverrides.tiktok.music;
+      }
+
+      renderPublishStudio();
+      renderBgmMixModal();
+      toast(`🎵 混音完成！已生成全平台配乐版视频「${res.videoName}」，可直接试听或关闭窗口发布！`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      if (btn.textContent.includes('正在混音')) btn.textContent = oldText;
+    }
+  });
   document.getElementById('music-modal-close').addEventListener('click', closeMusicModal);
   document.getElementById('music-modal-cancel').addEventListener('click', closeMusicModal);
   document.getElementById('btn-clear-music').addEventListener('click', () => {
@@ -2864,6 +3091,15 @@ function bindEvents() {
           fileName: picked.fileName || ''
         }
       : { query: manualQuery };
+
+    if (musicModalState.forMix) {
+      bgmMixState.music = musicObj;
+      musicModalState.forMix = false;
+      closeMusicModal();
+      renderBgmMixModal();
+      toast(`已选定混音配乐「${musicObj.query}」，调好音量后点“开始混音合成”即可！`, 'success');
+      return;
+    }
 
     if (document.getElementById('music-apply-all').checked) {
       const item = getActiveItem();

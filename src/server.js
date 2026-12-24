@@ -7,6 +7,7 @@ import { listPlatforms } from './adapters/registry.js';
 import { PLATFORM_RULES } from './config/platformRules.js';
 import { accountService } from './services/accountService.js';
 import { rewriteForPlatforms } from './services/aiService.js';
+import { isFfmpegAvailable, mixBgmIntoVideo } from './services/audioMixService.js';
 import { eventBus } from './services/eventBus.js';
 import {
   deleteLocalMusic,
@@ -89,6 +90,7 @@ app.get('/api/bootstrap', (_req, res) => {
   res.json({
     appVersion: updateService.currentVersion,
     updateState: updateService.getState(),
+    ffmpegReady: isFfmpegAvailable(),
     platforms: listPlatforms(),
     platformRules: PLATFORM_RULES,
     accounts: accountService.list(),
@@ -255,6 +257,25 @@ app.post('/api/media/audio', audioUpload.single('file'), (req, res) => {
     fileUrl: `/media/audio/${req.file.filename}`,
     fileName: originalName
   });
+});
+
+// ---- 全平台视频 BGM 本地混音合成（FFmpeg 无损极速重封装）----
+app.post('/api/media/mix-bgm', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await mixBgmIntoVideo({
+      videoPath: body.videoPath,
+      videoName: body.videoName,
+      music: body.music,
+      originalVolume: body.originalVolume,
+      bgmVolume: body.bgmVolume,
+      loopBgm: body.loopBgm !== false,
+      fadeOut: body.fadeOut !== false
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 app.post('/api/media/cover-base64', (req, res) => {
