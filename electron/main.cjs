@@ -300,7 +300,7 @@ async function inspectPageLoginState(webContents, adapterMeta) {
           const t = String(raw || '').trim().split('\\n')[0].trim();
           if (!t || t.length < 1 || t.length > 32) return false;
           if (/^[\\d.,+\\s万千百十亿%]+$/.test(t)) return false;
-          if (/登录|注册|扫码|发布|创作|首页|管理|助手|工作台|粉丝|获赞|关注|作品|数据|通知|消息|设置|退出|切换|认证|等级|升级|VIP|免费|推荐|热门|榜单|搜索|教程|活动|学院|客服|帮助|中心|高清|草稿/i.test(t)) {
+          if (/登录|注册|扫码|发布|创作|首页|管理|助手|工作台|粉丝|获赞|关注|作品|数据|通知|消息|设置|退出|切换|认证|等级|升级|VIP|免费|推荐|热门|榜单|搜索|教程|活动|学院|客服|帮助|中心|高清|草稿|正式运营|试运营|新手期|个人|机构|企业/i.test(t)) {
             return false;
           }
           return true;
