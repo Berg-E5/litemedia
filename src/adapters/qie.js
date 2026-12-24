@@ -12,7 +12,7 @@ export class QieAdapter extends BasePlatformAdapter {
       urls: {
         home: 'https://om.qq.com/main',
         login: 'https://om.qq.com/userAuth/index',
-        upload: 'https://om.qq.com/article/articlePublish#/video',
+        upload: 'https://om.qq.com/main/creation/video',
         works: 'https://om.qq.com/article/articleManage',
         data: 'https://om.qq.com/statistic/content',
         messages: 'https://om.qq.com/comment/index'

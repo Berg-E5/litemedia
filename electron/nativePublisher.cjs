@@ -18,7 +18,6 @@ const PLATFORM_PUBLISH_CONFIG = {
     imageUrl: 'https://cp.kuaishou.com/article/publish/video?tabType=2',
     imagePreClicks: ['上传图文', '发布图文'],
     imageUploadTriggerTexts: ['上传图片', '点击上传', '拖拽图片到此或点击上传'],
-    videoUploadTriggerTexts: ['上传视频', '拖拽视频到此或点击上传'],
     mergeTitleIntoDesc: true,
     imageTitleSelectors: ['input[placeholder*="填写标题"]', 'input[placeholder*="输入标题"]', 'input[placeholder*="标题"]'],
     descSelectors: [
@@ -100,13 +99,14 @@ const PLATFORM_PUBLISH_CONFIG = {
     publishTexts: ['发布']
   },
   qie: {
-    videoUrl: 'https://om.qq.com/article/articlePublish#/video',
-    imageUrl: 'https://om.qq.com/article/articlePublish#/article',
+    videoUrl: 'https://om.qq.com/main/creation/video',
+    imageUrl: 'https://om.qq.com/main/creation/article',
     richTextImageMode: true,
+    videoPreClicks: ['发布视频', '发视频'],
     imagePreClicks: ['发图文', '发布图文', '写文章', '图文'],
     maxTitleLen: 40,
     titleSelectors: ['input[placeholder*="请输入标题"]', 'textarea[placeholder*="请输入标题"]', 'input[placeholder*="标题"]', 'textarea[placeholder*="标题"]'],
-    descSelectors: ['.ProseMirror[contenteditable="true"]', '.ql-editor[contenteditable="true"]', '[contenteditable="true"]', 'textarea[placeholder*="正文"]', 'textarea[placeholder*="简介"]'],
+    descSelectors: ['.ProseMirror[contenteditable="true"]', '.ql-editor[contenteditable="true"]', '[contenteditable="true"]', 'textarea[placeholder*="简介"]', 'textarea[placeholder*="描述"]', 'textarea[placeholder*="正文"]'],
     publishTexts: ['发布']
   },
   wechat_mp: {
