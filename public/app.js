@@ -48,7 +48,7 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
-  appVersion: '1.2.3',
+  appVersion: '1.2.4',
   updateState: null,
   platforms: [],
   platformRules: {},

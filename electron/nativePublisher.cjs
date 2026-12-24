@@ -17,7 +17,10 @@ const PLATFORM_PUBLISH_CONFIG = {
     videoUrl: 'https://cp.kuaishou.com/article/publish/video',
     imageUrl: 'https://cp.kuaishou.com/article/publish/video?tabType=2',
     imagePreClicks: ['上传图文', '发布图文'],
+    imageUploadTriggerTexts: ['上传图片', '点击上传', '拖拽图片到此或点击上传'],
+    videoUploadTriggerTexts: ['上传视频', '拖拽视频到此或点击上传'],
     mergeTitleIntoDesc: true,
+    imageTitleSelectors: ['input[placeholder*="填写标题"]', 'input[placeholder*="输入标题"]', 'input[placeholder*="标题"]'],
     descSelectors: [
       '#work-description-edit',
       '[data-placeholder*="添加合适的话题"]',
@@ -32,7 +35,7 @@ const PLATFORM_PUBLISH_CONFIG = {
       'textarea.ant-input',
       'textarea'
     ],
-    publishTexts: ['发布']
+    publishTexts: ['发布', '立即发布']
   },
   channels: {
     videoUrl: 'https://channels.weixin.qq.com/platform/post/create',
@@ -251,6 +254,157 @@ function findFileInputNodeId(node, preferAccept = 'video') {
 
   walk(node);
   return best;
+}
+
+/**
+ * 通过拦截 Chromium 原生文件选择弹窗（Page.setInterceptFileChooserDialog）+ 真实受信任鼠标点击上传按钮注入文件。
+ * 专治快手等前端点击按钮时动态创建离屏 <input type="file"> 或在隐藏 Tab 保留多个 input 导致 DOM 直插不触发的问题！
+ */
+async function uploadViaFileChooser(wc, filePaths, triggerTexts = [], timeoutMs = 15000) {
+  if (!triggerTexts || triggerTexts.length === 0) return false;
+  for (const fp of filePaths) {
+    if (!fp || !fs.existsSync(fp)) {
+      throw new Error(`本地文件不存在：${fp}`);
+    }
+  }
+
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (wc.isDestroyed()) throw new Error('发布窗口已关闭');
+
+    // 先定位页面上可见的上传触发按钮坐标（优先匹配 <button> 或明确可点击按钮）
+    const pt = await wc
+      .executeJavaScript(`
+        (() => {
+          const targets = ${JSON.stringify(triggerTexts)};
+          const els = [];
+          const visited = new Set();
+          const walk = (root) => {
+            if (!root || visited.has(root) || !root.querySelectorAll) return;
+            visited.add(root);
+            for (const el of root.querySelectorAll('*')) {
+              if (el.children.length <= 2) {
+                const t = (el.innerText || '').trim();
+                if (t && targets.includes(t)) {
+                  const r = el.getBoundingClientRect();
+                  if (r && r.width > 16 && r.height > 14) {
+                    const tag = el.tagName;
+                    const isBtn = tag === 'BUTTON' || el.getAttribute('role') === 'button' || Boolean(el.closest && el.closest('button'));
+                    const inDropArea = r.top > 160;
+                    els.push({ el, text: t, isBtn, inDropArea, area: r.width * r.height });
+                  }
+                }
+              }
+              if (el.shadowRoot) walk(el.shadowRoot);
+            }
+          };
+          walk(document);
+          if (els.length === 0) return null;
+          // 按 triggerTexts 顺序 + 优先主内容区(避开顶部 Tab 栏) + 按钮优先排序
+          els.sort((a, b) => {
+            const ia = targets.indexOf(a.text);
+            const ib = targets.indexOf(b.text);
+            if (ia !== ib) return ia - ib;
+            if (a.inDropArea !== b.inDropArea) return a.inDropArea ? -1 : 1;
+            if (a.isBtn !== b.isBtn) return a.isBtn ? -1 : 1;
+            return b.area - a.area;
+          });
+          const best = els[0].el;
+          best.scrollIntoView({ block: 'center' });
+          const r = best.getBoundingClientRect();
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), text: els[0].text };
+        })()
+      `)
+      .catch(() => null);
+
+    if (!pt) {
+      await sleep(700);
+      continue;
+    }
+
+    await sleep(150);
+    let attached = false;
+    let msgHandler = null;
+    try {
+      if (!wc.debugger.isAttached()) {
+        wc.debugger.attach('1.3');
+        attached = true;
+      }
+      await wc.debugger.sendCommand('Page.enable');
+      await wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true });
+
+      const chosenPromise = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (msgHandler) wc.debugger.removeListener('message', msgHandler);
+          reject(new Error('file_chooser_timeout'));
+        }, 4500);
+
+        msgHandler = async (_e, method, params) => {
+          if (method === 'Page.fileChooserOpened') {
+            clearTimeout(timer);
+            wc.debugger.removeListener('message', msgHandler);
+            msgHandler = null;
+            try {
+              if (params && params.backendNodeId) {
+                await wc.debugger.sendCommand('DOM.setFileInputFiles', {
+                  backendNodeId: params.backendNodeId,
+                  files: filePaths
+                });
+                resolve(true);
+              } else {
+                reject(new Error('missing_backend_node_id'));
+              }
+            } catch (err) {
+              reject(err);
+            }
+          }
+        };
+        wc.debugger.on('message', msgHandler);
+      });
+
+      // 发送受信任的真实鼠标点击（Chromium 仅允许真实用户手势触发 file chooser）
+      await wc.debugger.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: pt.x,
+        y: pt.y
+      });
+      await wc.debugger.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: pt.x,
+        y: pt.y,
+        button: 'left',
+        clickCount: 1
+      });
+      await wc.debugger.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: pt.x,
+        y: pt.y,
+        button: 'left',
+        clickCount: 1
+      });
+
+      const ok = await chosenPromise;
+      if (ok) return true;
+    } catch {
+      // retry or fall back to DOM input injection
+    } finally {
+      if (msgHandler) {
+        try {
+          wc.debugger.removeListener('message', msgHandler);
+        } catch {}
+      }
+      if (wc.debugger.isAttached()) {
+        await wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+        if (attached) {
+          try {
+            wc.debugger.detach();
+          } catch {}
+        }
+      }
+    }
+    await sleep(800);
+  }
+  return false;
 }
 
 /**
@@ -628,11 +782,13 @@ async function fillContentFields({ wc, cfg, account, adapterMeta, payload, isIma
     isImageMode && cfg.imageTitleSelectors?.length ? cfg.imageTitleSelectors : cfg.titleSelectors;
 
   // 填写标题
+  let titleFilled = false;
   if (payload.title && effectiveTitleSelectors?.length) {
     const titleHit = await focusSelectorInPage(wc, effectiveTitleSelectors);
     if (titleHit) {
       const finalTitle = cfg.maxTitleLen ? payload.title.slice(0, cfg.maxTitleLen) : payload.title;
       await fillFocusedField(wc, finalTitle, titleHit.tag === 'INPUT' || titleHit.tag === 'TEXTAREA');
+      titleFilled = true;
       onLog('info', `已填写标题：${finalTitle}`);
       await sleep(400);
     }
@@ -643,8 +799,7 @@ async function fillContentFields({ wc, cfg, account, adapterMeta, payload, isIma
     const descHit = await focusSelectorInPage(wc, cfg.descSelectors);
     if (descHit) {
       const rule = payload.rule || {};
-      const shouldMergeTitle =
-        (cfg.mergeTitleIntoDesc && !(isImageMode && cfg.imageTitleSelectors?.length)) || rule.hasTitle === false;
+      const shouldMergeTitle = !titleFilled && (cfg.mergeTitleIntoDesc || rule.hasTitle === false);
       const baseText = shouldMergeTitle
         ? [payload.title, payload.description].filter(Boolean).join('\n')
         : payload.description || payload.title || '';
@@ -944,16 +1099,35 @@ async function runNativePublish({
     if (filesToUpload.length > 0) {
       onLog('info', `正在注入 ${isImageMode ? `${filesToUpload.length} 张图片` : '本地视频文件'}...`);
       sendBarState(entry, { notice: `正在上传${isImageMode ? ` ${filesToUpload.length} 张图片` : '视频文件'}...` });
-      filesUploaded = await setFilesViaShortDebugger(
-        wc,
-        filesToUpload,
-        isImageMode ? 'image' : 'video',
-        25000,
-        {
-          allowDeepDocFallback: account.platform !== 'douyin',
-          onRetryPreClick: runPreClicks
+
+      const triggerTexts = isImageMode ? cfg.imageUploadTriggerTexts : cfg.videoUploadTriggerTexts;
+      if (triggerTexts && triggerTexts.length > 0) {
+        filesUploaded = await uploadViaFileChooser(wc, filesToUpload, triggerTexts, 14000);
+        if (filesUploaded) {
+          onLog('info', `已通过真实点击「${triggerTexts[0]}」按钮提交 ${filesToUpload.length} 个文件`);
         }
-      );
+      }
+
+      if (!filesUploaded) {
+        filesUploaded = await setFilesViaShortDebugger(
+          wc,
+          filesToUpload,
+          isImageMode ? 'image' : 'video',
+          22000,
+          {
+            allowDeepDocFallback: account.platform !== 'douyin',
+            onRetryPreClick: runPreClicks
+          }
+        );
+      }
+
+      if (!filesUploaded) {
+        // 最终兜底：尝试拦截常见中文上传按钮的文件选择弹窗
+        const fallbackTriggers = isImageMode
+          ? ['上传图片', '添加图片', '点击上传']
+          : ['上传视频', '选择视频', '点击上传'];
+        filesUploaded = await uploadViaFileChooser(wc, filesToUpload, fallbackTriggers, 6000);
+      }
 
       if (!filesUploaded) {
         // 兜底：若页面上其实已经有表单框，也顺手把标题/正文填上再交由用户手动拖入文件
