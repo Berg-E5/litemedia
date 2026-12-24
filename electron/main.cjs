@@ -29,7 +29,14 @@ const { runNativePublish } = require('./nativePublisher.cjs');
 const { syncOfficialMusic, destroyLiveSession, closeAllMusicSessions } = require('./officialMusicBridge.cjs');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const ELECTRON_DATA_DIR = path.join(ROOT_DIR, 'data', 'electron-data');
+// 打包安装态将用户数据放到标准可写目录 AppData\Roaming\LiteMedia，避免 Program Files 只读报错；
+// 源码运行态仍保存在项目根目录 data/，保留本地数据兼容。
+const BASE_DATA_DIR = app.isPackaged
+  ? path.join(app.getPath('appData'), 'LiteMedia')
+  : path.join(ROOT_DIR, 'data');
+process.env.LITEMEDIA_DATA_DIR = BASE_DATA_DIR;
+
+const ELECTRON_DATA_DIR = path.join(BASE_DATA_DIR, 'electron-data');
 const APP_ICON_PATH = path.join(__dirname, 'icon.png');
 const TRAY_ICON_PATH = path.join(__dirname, 'tray-icon.png');
 

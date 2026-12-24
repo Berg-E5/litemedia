@@ -10,11 +10,13 @@
     "app": "electron .",
     "icons": "node scripts/generate-icons.mjs",
     "shortcut": "powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1",
-    "dist:win": "npx electron-builder --win nsis portable"
+    "dist:win": "electron-builder --win nsis portable"
   },
   "build": {
     "appId": "com.litemedia.desktop",
     "productName": "轻媒助手",
+    "asar": false,
+    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "dist"
     },
@@ -22,11 +24,37 @@
       "electron/**/*",
       "src/**/*",
       "public/**/*",
-      "package.json"
+      "package.json",
+      "!data/**/*",
+      "!dist/**/*"
     ],
     "win": {
       "icon": "electron/icon.ico",
-      "target": ["nsis", "portable"]
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "轻媒助手",
+      "artifactName": "LiteMedia-Setup-${version}-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "LiteMedia-Portable-${version}-x64.${ext}"
     }
   },
   "dependencies": {
@@ -36,6 +64,7 @@
     "uuid": "^11.1.0"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   }
 }

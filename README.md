@@ -30,7 +30,15 @@
 
 ---
 
-## 🚀 快速开始
+## 📦 直接下载安装包（推荐）
+
+前往 [GitHub Releases](https://github.com/Berg-E5/litemedia/releases/latest) 下载开箱即用的 Windows 客户端（无需安装 Node.js）：
+- **`LiteMedia-Setup-1.2.0-x64.exe`**：Windows 安装版（支持自定义目录、自动创建桌面与开始菜单快捷方式）
+- **`LiteMedia-Portable-1.2.0-x64.exe`**：绿色便携版（单文件免安装，双击直接运行）
+
+---
+
+## 🚀 源码开发与构建
 
 ### 环境要求
 - Windows 10 / 11（已安装 [Node.js](https://nodejs.org/) v18+）

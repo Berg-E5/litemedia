@@ -6,7 +6,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const ROOT_DIR = path.resolve(__dirname, '..', '..');
-export const DATA_DIR = path.join(ROOT_DIR, 'data');
+export const DATA_DIR = process.env.LITEMEDIA_DATA_DIR
+  ? path.resolve(process.env.LITEMEDIA_DATA_DIR)
+  : path.join(ROOT_DIR, 'data');
 export const PROFILES_DIR = path.join(DATA_DIR, 'profiles');
 export const MEDIA_DIR = path.join(DATA_DIR, 'media');
 export const COVERS_DIR = path.join(MEDIA_DIR, 'covers');
