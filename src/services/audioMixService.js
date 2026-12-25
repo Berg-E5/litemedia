@@ -248,3 +248,180 @@ export async function mixBgmIntoVideo({
     bgmTitle
   };
 }
+
+const SLIDESHOW_CANVAS = {
+  '9:16': { w: 1080, h: 1920, tag: '9x16竖屏' },
+  '16:9': { w: 1920, h: 1080, tag: '16x9横屏' },
+  '3:4': { w: 1080, h: 1440, tag: '3x4竖图' }
+};
+
+const VALID_XFADE = new Set(['fade', 'slideleft', 'dissolve', 'none']);
+
+/**
+ * 将多张图片 + 背景音乐一键合成为带高斯模糊背景与平滑转场的轮播短视频（MP4，全平台通用）
+ */
+export async function createSlideshowVideo({
+  imagePaths = [],
+  title = '',
+  music = null,
+  aspect = '9:16',
+  durationPerImage = 2.5,
+  transition = 'fade',
+  bgMode = 'blur',
+  bgmVolume = 0.85,
+  fadeOut = true
+}) {
+  const validImages = (Array.isArray(imagePaths) ? imagePaths : []).filter((p) => p && fs.existsSync(p));
+  if (validImages.length === 0) {
+    throw new Error('请先至少上传 1 张图片再生成轮播视频');
+  }
+  if (validImages.length > 35) {
+    throw new Error('单次最多支持 35 张图片合成轮播视频');
+  }
+
+  const ffmpegBin = resolveFfmpegBinary();
+  const canvas = SLIDESHOW_CANVAS[aspect] || SLIDESHOW_CANVAS['9:16'];
+  const { w, h, tag } = canvas;
+  const imgCount = validImages.length;
+
+  const perDur = clamp(durationPerImage, 1.2, 8.0, 2.5);
+  const transName = VALID_XFADE.has(transition) ? transition : 'fade';
+  const transDur = imgCount > 1 && transName !== 'none' ? Math.min(0.5, Number((perDur * 0.35).toFixed(2))) : 0;
+  // 单张图最少展示 4 秒，避免短视频太短被平台拦截
+  const clipDur = imgCount === 1 ? Math.max(4.0, perDur) : perDur;
+  const totalDur = Number((imgCount * clipDur - Math.max(0, imgCount - 1) * transDur).toFixed(3));
+
+  let bgmLocalPath = '';
+  if (music && (music.filePath || music.previewUrl || music.fileUrl || music.query)) {
+    bgmLocalPath = await resolveBgmToLocalFile(music);
+  }
+
+  fs.mkdirSync(VIDEOS_DIR, { recursive: true });
+  const safeBase = String(title || '图集配乐视频')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim()
+    .slice(0, 32) || '图集配乐视频';
+  const outFilename = `slideshow_${Date.now()}_${uuidv4().slice(0, 6)}.mp4`;
+  const outPath = path.join(VIDEOS_DIR, outFilename);
+  const filterScriptPath = path.join(VIDEOS_DIR, `_filter_${Date.now()}_${uuidv4().slice(0, 4)}.txt`);
+
+  const filterLines = [];
+  for (let i = 0; i < imgCount; i++) {
+    if (bgMode === 'black') {
+      filterLines.push(
+        `[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p,setsar=1[v${i}]`
+      );
+    } else {
+      // 抖音/剪映同款高斯模糊背景填充 + 原比例居中清晰主体
+      filterLines.push(
+        `[${i}:v]split=2[bg_src${i}][fg_src${i}];` +
+          `[bg_src${i}]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},gblur=sigma=26,eq=brightness=-0.06[bg${i}];` +
+          `[fg_src${i}]scale=${w}:${h}:force_original_aspect_ratio=decrease[fg${i}];` +
+          `[bg${i}][fg${i}]overlay=(W-w)/2:(H-h)/2,fps=30,format=yuv420p,setsar=1[v${i}]`
+      );
+    }
+  }
+
+  let videoOutLabel = 'v0';
+  if (imgCount > 1) {
+    if (transDur > 0) {
+      let prev = 'v0';
+      for (let i = 1; i < imgCount; i++) {
+        const offset = Number((i * (clipDur - transDur)).toFixed(3));
+        const nextLabel = i === imgCount - 1 ? 'vout' : `xf${i}`;
+        filterLines.push(
+          `[${prev}][v${i}]xfade=transition=${transName}:duration=${transDur}:offset=${offset}[${nextLabel}]`
+        );
+        prev = nextLabel;
+      }
+      videoOutLabel = 'vout';
+    } else {
+      const concatInputs = Array.from({ length: imgCount }, (_, i) => `[v${i}]`).join('');
+      filterLines.push(`${concatInputs}concat=n=${imgCount}:v=1:a=0[vout]`);
+      videoOutLabel = 'vout';
+    }
+  }
+
+  const audioIdx = imgCount;
+  const bgmVol = clamp(bgmVolume, 0.05, 2.0, 0.85);
+  if (bgmLocalPath) {
+    const fadeSuffix =
+      fadeOut && totalDur > 3.0 ? `,afade=t=out:st=${Math.max(0, totalDur - 2).toFixed(2)}:d=2` : '';
+    filterLines.push(`[${audioIdx}:a]volume=${bgmVol.toFixed(2)}${fadeSuffix}[aout]`);
+  }
+
+  fs.writeFileSync(filterScriptPath, filterLines.join(';\n'), 'utf-8');
+
+  const args = ['-hide_banner', '-loglevel', 'error'];
+  for (const imgPath of validImages) {
+    args.push('-loop', '1', '-framerate', '30', '-t', clipDur.toFixed(3), '-i', imgPath);
+  }
+  if (bgmLocalPath) {
+    args.push('-stream_loop', '-1', '-i', bgmLocalPath);
+  } else {
+    // 无配乐时补一条静音 AAC 音轨，确保所有短视频平台都能顺利过审
+    args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
+  }
+
+  args.push('-filter_complex_script', filterScriptPath);
+  args.push('-map', `[${videoOutLabel}]`);
+  args.push('-map', bgmLocalPath ? '[aout]' : `${audioIdx}:a`);
+  args.push(
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '22',
+    '-pix_fmt',
+    'yuv420p',
+    '-r',
+    '30',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-ar',
+    '44100',
+    '-ac',
+    '2',
+    '-t',
+    totalDur.toFixed(3),
+    '-movflags',
+    '+faststart',
+    '-y',
+    outPath
+  );
+
+  try {
+    await runFfmpeg(ffmpegBin, args, 240000);
+  } catch (err) {
+    try {
+      if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+    } catch {
+      // ignore
+    }
+    throw new Error(`图集转视频合成失败：${err.stderr || err.message}`);
+  } finally {
+    try {
+      if (fs.existsSync(filterScriptPath)) fs.unlinkSync(filterScriptPath);
+    } catch {
+      // ignore
+    }
+  }
+
+  const stat = fs.statSync(outPath);
+  const bgmTitle = bgmLocalPath ? music?.query || music?.fileName || '背景音乐' : '';
+  return {
+    videoPath: outPath,
+    videoName: `${safeBase}_${tag}_轮播版.mp4`,
+    videoUrl: `/media/videos/${outFilename}`,
+    size: stat.size,
+    width: w,
+    height: h,
+    aspect,
+    imageCount: imgCount,
+    durationSec: Number(totalDur.toFixed(1)),
+    bgmTitle
+  };
+}

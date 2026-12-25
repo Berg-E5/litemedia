@@ -52,7 +52,7 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
-  appVersion: '1.2.6',
+  appVersion: '1.2.7',
   updateState: null,
   platforms: [],
   platformRules: {},
@@ -883,6 +883,11 @@ function renderRightPlatformSettings() {
       if (mixRightBtn) {
         mixRightBtn.style.display = state.contentType === 'video' && Boolean(item.videoPath) ? 'inline-flex' : 'none';
       }
+      const slideshowRightBtn = document.getElementById('btn-slideshow-right-music');
+      if (slideshowRightBtn) {
+        slideshowRightBtn.style.display =
+          state.contentType === 'image_text' && (state.imageDraft.images || []).length > 0 ? 'inline-flex' : 'none';
+      }
     } else {
       trigger.classList.remove('has-music');
       disp.textContent = '🎵 点击添加合适作品风格音乐';
@@ -891,6 +896,8 @@ function renderRightPlatformSettings() {
       audioEl.removeAttribute('src');
       const mixRightBtn = document.getElementById('btn-mix-right-music');
       if (mixRightBtn) mixRightBtn.style.display = 'none';
+      const slideshowRightBtn = document.getElementById('btn-slideshow-right-music');
+      if (slideshowRightBtn) slideshowRightBtn.style.display = 'none';
     }
   } else {
     musicGroup.style.display = 'none';
@@ -2525,7 +2532,7 @@ function bindEvents() {
   // Music picker modal（按当前平台定制专属分类与热歌榜 + 实时搜歌 + 双引擎试听 + 本地曲库）
   const musicModalState = {
     platform: 'douyin',
-    forMix: false,
+    purpose: 'platform', // 'platform' | 'mix' | 'slideshow'
     accountId: '',
     categories: [],
     activeCategory: '',
@@ -2538,6 +2545,106 @@ function bindEvents() {
   const bgmMixState = {
     music: null
   };
+
+  // 图集 + 配乐转轮播视频状态
+  const slideshowState = {
+    music: null,
+    result: null
+  };
+
+  function updateSlideshowSummary() {
+    const imgs = state.imageDraft.images || [];
+    const perDur = Number(document.getElementById('slideshow-per-dur')?.value || 2.5);
+    const trans = document.getElementById('slideshow-transition')?.value || 'fade';
+    const transDur = imgs.length > 1 && trans !== 'none' ? Math.min(0.5, perDur * 0.35) : 0;
+    const estDur =
+      imgs.length === 0
+        ? 0
+        : imgs.length === 1
+        ? Math.max(4, perDur)
+        : Number((imgs.length * perDur - (imgs.length - 1) * transDur).toFixed(1));
+    const el = document.getElementById('slideshow-summary');
+    if (el) {
+      el.innerHTML = `当前图集共 <strong>${imgs.length} 张图片</strong>，预计生成约 <strong>${estDur} 秒</strong> 带背景音乐的 MP4 轮播短视频；生成后可一键载入「发视频」工作台，分发给微信视频号、快手、小红书、B站、企鹅号等所有平台！`;
+    }
+  }
+
+  function renderSlideshowModal() {
+    updateSlideshowSummary();
+    const m = slideshowState.music;
+    const titleEl = document.getElementById('slideshow-music-title');
+    const subEl = document.getElementById('slideshow-music-sub');
+    const audioEl = document.getElementById('slideshow-music-audio');
+    const clearBtn = document.getElementById('btn-slideshow-clear-music');
+
+    if (m && (m.query || m.fileName)) {
+      titleEl.textContent = m.artist ? `${m.query} - ${m.artist}` : m.query || m.fileName;
+      subEl.textContent = m.filePath ? `本地音频：${m.fileName || m.query}` : '在线曲库音频（合成时自动拉取并写入视频音轨）';
+      clearBtn.style.display = 'inline-block';
+      const src = m.previewUrl || m.fileUrl || '';
+      if (src) {
+        audioEl.style.display = 'block';
+        const full = src.startsWith('http') ? src : new URL(src, location.origin).href;
+        if (audioEl.src !== full) audioEl.src = full;
+      } else {
+        audioEl.style.display = 'none';
+      }
+    } else {
+      titleEl.textContent = '暂未选择背景音乐（将生成静音轮播）';
+      subEl.textContent = '支持直接从抖音热门曲库挑歌，或上传本地 MP3/WAV';
+      clearBtn.style.display = 'none';
+      audioEl.style.display = 'none';
+      audioEl.removeAttribute('src');
+    }
+
+    const previewWrap = document.getElementById('slideshow-preview-wrap');
+    const player = document.getElementById('slideshow-result-player');
+    const metaEl = document.getElementById('slideshow-result-meta');
+    const toPubBtn = document.getElementById('btn-slideshow-to-publish');
+    const runBtn = document.getElementById('btn-run-slideshow');
+    if (slideshowState.result && slideshowState.result.videoUrl) {
+      const r = slideshowState.result;
+      previewWrap.style.display = 'block';
+      toPubBtn.style.display = 'inline-flex';
+      runBtn.textContent = '🔄 调整参数重新生成';
+      metaEl.textContent = `${r.width}×${r.height} · ${r.durationSec}秒 · ${(r.size / 1024 / 1024).toFixed(1)} MB${r.bgmTitle ? ` · 🎵 ${r.bgmTitle}` : ''}`;
+      const fullVid = new URL(r.videoUrl, location.origin).href;
+      if (player.src !== fullVid) player.src = fullVid;
+    } else {
+      previewWrap.style.display = 'none';
+      toPubBtn.style.display = 'none';
+      runBtn.textContent = '⚡ 生成轮播视频';
+      player.pause();
+      player.removeAttribute('src');
+    }
+  }
+
+  function openSlideshowModal(presetMusic = null) {
+    const imgs = state.imageDraft.images || [];
+    if (imgs.length === 0) {
+      toast('请先在图文发布区至少上传 1 张图片，再合成轮播视频', 'warn');
+      return;
+    }
+    if (presetMusic) {
+      slideshowState.music = { ...presetMusic };
+    } else if (!slideshowState.music) {
+      const douyinMusic =
+        state.imageDraft.platformOverrides?.douyin?.music ||
+        state.imageDraft.platformOverrides?.tiktok?.music ||
+        state.settings.platformPreferences?.douyin?.music ||
+        null;
+      if (douyinMusic) slideshowState.music = { ...douyinMusic };
+    }
+    slideshowState.result = null;
+    renderSlideshowModal();
+    document.getElementById('slideshow-modal').style.display = 'flex';
+  }
+
+  function closeSlideshowModal() {
+    document.getElementById('slideshow-music-audio')?.pause();
+    document.getElementById('slideshow-result-player')?.pause();
+    document.getElementById('slideshow-modal').style.display = 'none';
+  }
 
   function renderBgmMixModal() {
     const m = bgmMixState.music;
@@ -2770,20 +2877,27 @@ function bindEvents() {
   }
 
   async function openMusicModal(opts = {}) {
-    const forMix = Boolean(opts && opts.forMix);
-    musicModalState.forMix = forMix;
-    const pid = forMix ? 'douyin' : state.activeRightPlatform;
+    const purpose = opts?.purpose || (opts?.forMix ? 'mix' : 'platform');
+    musicModalState.purpose = purpose;
+    const isCustomPurpose = purpose === 'mix' || purpose === 'slideshow';
+    const pid = isCustomPurpose ? 'douyin' : state.activeRightPlatform;
     musicModalState.platform = pid;
     const item = getActiveItem();
-    const cur = forMix
-      ? bgmMixState.music
-      : item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
-    document.getElementById('music-modal-title').textContent = forMix
-      ? '🎵 选择要混音进视频的背景音乐（全平台通用）'
-      : `🎵 ${getPlatform(pid).shortName}专属曲库（热歌榜 / 分类 / 搜歌试听）`;
+    const cur =
+      purpose === 'mix'
+        ? bgmMixState.music
+        : purpose === 'slideshow'
+        ? slideshowState.music
+        : item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
+    document.getElementById('music-modal-title').textContent =
+      purpose === 'mix'
+        ? '🎵 选择要混音进视频的背景音乐（全平台通用）'
+        : purpose === 'slideshow'
+        ? '🎵 选择轮播短视频的背景音乐（全平台通用）'
+        : `🎵 ${getPlatform(pid).shortName}专属曲库（热歌榜 / 分类 / 搜歌试听）`;
     document.getElementById('music-query-input').value = cur?.query || '';
     document.getElementById('music-apply-all').checked = false;
-    document.getElementById('music-apply-all').closest('label').style.display = forMix ? 'none' : 'inline-flex';
+    document.getElementById('music-apply-all').closest('label').style.display = isCustomPurpose ? 'none' : 'inline-flex';
     musicModalState.pickedTrack = cur?.query
       ? {
           id: cur.id || 'prev',
@@ -2826,7 +2940,7 @@ function bindEvents() {
     document.getElementById('music-modal').style.display = 'none';
   }
 
-  document.getElementById('btn-open-music-modal').addEventListener('click', () => openMusicModal({ forMix: false }));
+  document.getElementById('btn-open-music-modal').addEventListener('click', () => openMusicModal({ purpose: 'platform' }));
   document.getElementById('btn-open-bgm-mix').addEventListener('click', () => openBgmMixModal());
   document.getElementById('btn-mix-right-music').addEventListener('click', () => {
     const item = getActiveItem();
@@ -2834,10 +2948,146 @@ function bindEvents() {
     const m = item.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
     openBgmMixModal(m);
   });
+  document.getElementById('btn-open-slideshow-modal').addEventListener('click', () => openSlideshowModal());
+  document.getElementById('btn-slideshow-right-music').addEventListener('click', () => {
+    const pid = state.activeRightPlatform;
+    const m =
+      state.imageDraft.platformOverrides?.[pid]?.music || state.settings.platformPreferences?.[pid]?.music || null;
+    openSlideshowModal(m);
+  });
+  document.getElementById('slideshow-modal-close').addEventListener('click', closeSlideshowModal);
+  document.getElementById('slideshow-modal-cancel').addEventListener('click', closeSlideshowModal);
+  document.getElementById('btn-slideshow-pick-library').addEventListener('click', () => {
+    openMusicModal({ purpose: 'slideshow' });
+  });
+  document.getElementById('btn-slideshow-clear-music').addEventListener('click', () => {
+    slideshowState.music = null;
+    renderSlideshowModal();
+  });
+  const slideshowLocalAudioInput = document.getElementById('slideshow-local-audio-input');
+  document.getElementById('btn-slideshow-upload-local').addEventListener('click', () => slideshowLocalAudioInput.click());
+  slideshowLocalAudioInput.addEventListener('change', async () => {
+    const file = slideshowLocalAudioInput.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      toast('正在导入本地音频...', 'info');
+      const res = await api('/api/media/audio', { method: 'POST', body: fd });
+      slideshowState.music = {
+        id: `local_${res.fileName}`,
+        query: res.fileName.replace(/\.[^.]+$/, ''),
+        artist: '本地音频',
+        previewUrl: res.fileUrl,
+        filePath: res.filePath,
+        fileUrl: res.fileUrl,
+        fileName: res.fileName
+      };
+      renderSlideshowModal();
+      toast('本地音频已就绪，点击“生成轮播视频”即可合成！', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    slideshowLocalAudioInput.value = '';
+  });
+
+  document.getElementById('slideshow-per-dur').addEventListener('input', (e) => {
+    document.getElementById('slideshow-per-dur-val').textContent = `${e.target.value} 秒`;
+    updateSlideshowSummary();
+  });
+  document.getElementById('slideshow-transition').addEventListener('change', updateSlideshowSummary);
+  document.getElementById('slideshow-bgm-vol').addEventListener('input', (e) => {
+    document.getElementById('slideshow-bgm-vol-val').textContent = `${e.target.value}%`;
+  });
+
+  document.getElementById('btn-run-slideshow').addEventListener('click', async () => {
+    const imgs = (state.imageDraft.images || []).map((i) => i.path).filter(Boolean);
+    if (imgs.length === 0) return toast('请先至少上传 1 张图片', 'error');
+    const btn = document.getElementById('btn-run-slideshow');
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ 正在合成轮播短视频（请稍候）...';
+    try {
+      const res = await api('/api/media/images-to-video', {
+        method: 'POST',
+        body: JSON.stringify({
+          imagePaths: imgs,
+          title: state.imageDraft.title || '图集配乐视频',
+          music: slideshowState.music,
+          aspect: document.getElementById('slideshow-aspect').value,
+          durationPerImage: Number(document.getElementById('slideshow-per-dur').value) || 2.5,
+          transition: document.getElementById('slideshow-transition').value,
+          bgMode: document.getElementById('slideshow-bg-mode').value,
+          bgmVolume: Number(document.getElementById('slideshow-bgm-vol').value) / 100,
+          fadeOut: document.getElementById('slideshow-fade-out').checked
+        })
+      });
+      slideshowState.result = res;
+      renderSlideshowModal();
+      toast(`🎬 轮播短视频合成成功（${res.durationSec} 秒），可直接预览或一键载入「发视频」！`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      if (btn.textContent.includes('正在合成')) btn.textContent = oldText;
+    }
+  });
+
+  document.getElementById('btn-slideshow-to-publish').addEventListener('click', () => {
+    const r = slideshowState.result;
+    if (!r || !r.videoPath) return;
+
+    // 完整携带图文的标题、简介、话题和平台独立文案，并清除抖音/TikTok单独配乐防双重BGM
+    const clonedOverrides = JSON.parse(JSON.stringify(state.imageDraft.platformOverrides || {}));
+    if (clonedOverrides.douyin?.music) delete clonedOverrides.douyin.music;
+    if (clonedOverrides.tiktok?.music) delete clonedOverrides.tiktok.music;
+
+    const orientation = r.width > r.height * 1.08 ? 'landscape' : r.height > r.width * 1.08 ? 'portrait' : 'square';
+    const videoMeta = {
+      width: r.width,
+      height: r.height,
+      orientation,
+      ratioLabel: r.aspect || (orientation === 'landscape' ? '16:9' : '9:16')
+    };
+
+    const newItem = createEmptyPublishItem(state.settings.platformPreferences);
+    newItem.title = state.imageDraft.title || '';
+    newItem.description = state.imageDraft.description || '';
+    newItem.tags = [...(state.imageDraft.tags || [])];
+    newItem.videoPath = r.videoPath;
+    newItem.videoName = r.videoName;
+    newItem.videoUrl = r.videoUrl;
+    newItem.mixedBgmTitle = r.bgmTitle || '';
+    newItem.videoMeta = videoMeta;
+    newItem.targetPlatforms = computeDefaultTargetPlatforms('video', videoMeta);
+    newItem.platformOverrides = clonedOverrides;
+    // 默认用第一张图作为封面（若尚未设置封面）
+    if (state.imageDraft.coverPath) {
+      newItem.coverPath = state.imageDraft.coverPath;
+      newItem.coverUrl = state.imageDraft.coverUrl;
+    } else if (state.imageDraft.images?.[0]) {
+      newItem.coverPath = state.imageDraft.images[0].path;
+      newItem.coverUrl = state.imageDraft.images[0].url;
+    }
+
+    if (state.videoItems.length === 1 && !state.videoItems[0].videoPath) {
+      state.videoItems[0] = newItem;
+      state.activeVideoIndex = 0;
+    } else {
+      state.videoItems.push(newItem);
+      state.activeVideoIndex = state.videoItems.length - 1;
+    }
+
+    closeSlideshowModal();
+    state.contentType = 'video';
+    renderPublishStudio();
+    toast('🚀 已载入「发视频」工作台（已携带标题/简介/话题并按画面比例匹配全平台），可直接点击立即发布！', 'success');
+  });
+
   document.getElementById('bgm-mix-modal-close').addEventListener('click', closeBgmMixModal);
   document.getElementById('bgm-mix-modal-cancel').addEventListener('click', closeBgmMixModal);
   document.getElementById('btn-mix-pick-library').addEventListener('click', () => {
-    openMusicModal({ forMix: true });
+    openMusicModal({ purpose: 'mix' });
   });
 
   const mixLocalAudioInput = document.getElementById('mix-local-audio-input');
@@ -3092,12 +3342,20 @@ function bindEvents() {
         }
       : { query: manualQuery };
 
-    if (musicModalState.forMix) {
+    if (musicModalState.purpose === 'mix') {
       bgmMixState.music = musicObj;
-      musicModalState.forMix = false;
+      musicModalState.purpose = 'platform';
       closeMusicModal();
       renderBgmMixModal();
       toast(`已选定混音配乐「${musicObj.query}」，调好音量后点“开始混音合成”即可！`, 'success');
+      return;
+    }
+    if (musicModalState.purpose === 'slideshow') {
+      slideshowState.music = musicObj;
+      musicModalState.purpose = 'platform';
+      closeMusicModal();
+      renderSlideshowModal();
+      toast(`已选定轮播配乐「${musicObj.query}」，点击“生成轮播视频”即可合成！`, 'success');
       return;
     }
 

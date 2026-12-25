@@ -71,7 +71,7 @@
           <span id="sse-text">本地引擎已连接</span>
         </div>
         <div class="sidebar-version-row">
-          <span class="version-chip" id="sidebar-version-label">v1.2.6</span>
+          <span class="version-chip" id="sidebar-version-label">v1.2.7</span>
           <button type="button" class="update-chip-btn" id="btn-sidebar-check-update">检查更新</button>
         </div>
         <div class="engine-hint">100% 本地物理隔离 · 永久免费</div>
@@ -221,7 +221,10 @@
               <div id="image-mode-banner" style="display:none; margin-bottom:12px;">
                 <div class="batch-header-row">
                   <strong>单条图文 / 动态发布</strong>
-                  <button type="button" class="batch-chip chip-ai" id="btn-ai-rewrite-img">✨ AI一键多平台改写</button>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="batch-chip" id="btn-open-slideshow-modal" title="把图集和背景音乐合成轮播短视频，分发到视频号/快手/小红书/B站等全平台都能带音乐">🎬 图集+配乐转轮播视频</button>
+                    <button type="button" class="batch-chip chip-ai" id="btn-ai-rewrite-img">✨ AI一键多平台改写</button>
+                  </div>
                 </div>
                 <div class="yimei-tips-orange">
                   <div>1. 标题主要对抖音图文、小红书笔记、头条/百家生效（建议 20 字内）；下方输入话题回车即可添加。</div>
@@ -364,6 +367,7 @@
                   </div>
                   <audio id="right-music-preview" controls style="width:100%; height:32px; margin-top:6px; display:none;"></audio>
                   <button type="button" class="btn btn-xs btn-primary-soft" id="btn-mix-right-music" style="display:none; margin-top:8px; width:100%;">🎬 混音合成到视频（同步给视频号/快手/B站等全平台）</button>
+                  <button type="button" class="btn btn-xs btn-primary-soft" id="btn-slideshow-right-music" style="display:none; margin-top:8px; width:100%;">🎬 图集+此音乐转轮播视频（全平台有声发布）</button>
                 </div>
 
                 <!-- 按平台动态渲染的专属字段（分区/原创/自制转载/位置/可见性/声明/面向儿童等） -->
@@ -546,7 +550,7 @@
               <div class="card">
                 <div class="card-header">
                   <h3>软件版本与在线更新</h3>
-                  <span class="badge-subtle" id="settings-current-version">v1.2.6</span>
+                  <span class="badge-subtle" id="settings-current-version">v1.2.7</span>
                 </div>
                 <p class="muted" id="settings-update-summary" style="margin-bottom: 12px;">
                   支持自动检测 GitHub Releases 最新版本，一键静默下载安装包并重启升级（你的账号与草稿数据完全保留）。
@@ -759,6 +763,106 @@
     </div>
   </div>
 
+  <!-- 图集 + 背景音乐一键转轮播短视频弹窗 -->
+  <div class="modal-backdrop" id="slideshow-modal" style="display:none;">
+    <div class="modal" style="width:600px;">
+      <div class="modal-header">
+        <h3>🎬 图集 + 配乐一键转轮播短视频（全平台有声）</h3>
+        <button class="modal-close" id="slideshow-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="mix-info-banner" id="slideshow-summary">
+          把当前图集与选中的背景音乐合成为带高斯模糊背景与平滑转场的 MP4 短视频，生成后可一键载入「发视频」工作台分发至视频号、快手、小红书、B站、企鹅号等所有平台！
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label class="form-label">轮播背景音乐（选填，推荐选一首热门 BGM）</label>
+            <button type="button" class="btn-link" id="btn-slideshow-clear-music" style="display:none;color:var(--text-muted);">清除音乐</button>
+          </div>
+          <div class="mix-music-card">
+            <div style="flex:1;min-width:0;">
+              <div style="font-weight:700;font-size:13.5px;" id="slideshow-music-title">暂未选择背景音乐（将生成静音轮播）</div>
+              <div class="muted-xs" id="slideshow-music-sub">支持直接从抖音热门曲库挑歌，或上传本地 MP3/WAV</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button type="button" class="btn btn-xs btn-primary-soft" id="btn-slideshow-pick-library">🎵 曲库选歌</button>
+              <input type="file" id="slideshow-local-audio-input" accept="audio/*" hidden />
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-slideshow-upload-local">📂 本地音频</button>
+            </div>
+          </div>
+          <audio id="slideshow-music-audio" controls style="width:100%; height:32px; margin-top:8px; display:none;"></audio>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="slideshow-aspect">成片画面比例</label>
+            <select id="slideshow-aspect" class="input">
+              <option value="9:16" selected>9:16 竖屏（1080×1920，抖音/快手/视频号/小红书）</option>
+              <option value="16:9">16:9 横屏（1920×1080，B站/西瓜/企鹅号/知乎）</option>
+              <option value="3:4">3:4 竖图（1080×1440，小红书/图文风）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="slideshow-transition">切图转场效果</label>
+            <select id="slideshow-transition" class="input">
+              <option value="fade" selected>柔和淡入淡出（推荐）</option>
+              <option value="slideleft">向左平滑切换</option>
+              <option value="dissolve">溶解过渡</option>
+              <option value="none">无转场（直接切图）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <div class="label-row">
+              <label class="form-label" for="slideshow-per-dur">每张图片停留时长</label>
+              <span class="badge-subtle" id="slideshow-per-dur-val">2.5 秒</span>
+            </div>
+            <input type="range" id="slideshow-per-dur" min="1.5" max="6" step="0.5" value="2.5" style="width:100%;" />
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label class="form-label" for="slideshow-bgm-vol">背景音乐音量</label>
+              <span class="badge-subtle" id="slideshow-bgm-vol-val">85%</span>
+            </div>
+            <input type="range" id="slideshow-bgm-vol" min="10" max="150" step="5" value="85" style="width:100%;" />
+          </div>
+        </div>
+
+        <div class="form-row-2" style="align-items:center;">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label class="form-label" for="slideshow-bg-mode">图片边距填充方式</label>
+            <select id="slideshow-bg-mode" class="input">
+              <option value="blur" selected>抖音同款高斯模糊背景（推荐，无黑边）</option>
+              <option value="black">经典纯黑留白</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:8px; padding-top:18px;">
+            <label class="switch-row">
+              <input type="checkbox" id="slideshow-fade-out" checked />
+              <span>视频结尾最后 2 秒音乐平滑淡出</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="slideshow-preview-wrap" style="display:none; margin-top:10px;">
+          <div class="label-row" style="margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">🎧 轮播成片实时预览</label>
+            <span class="muted-xs" id="slideshow-result-meta"></span>
+          </div>
+          <video id="slideshow-result-player" controls playsinline style="width:100%; max-height:240px; border-radius:8px; background:#000;"></video>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="slideshow-modal-cancel">关闭</button>
+        <button type="button" class="btn btn-secondary" id="btn-run-slideshow">⚡ 生成轮播视频</button>
+        <button type="button" class="btn btn-primary" id="btn-slideshow-to-publish" style="display:none;">🚀 载入到「发视频」一键分发全平台</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 全平台视频 BGM 本地混音合成弹窗 -->
   <div class="modal-backdrop" id="bgm-mix-modal" style="display:none;">
     <div class="modal" style="width:580px;">
@@ -845,7 +949,7 @@
       </div>
       <div class="modal-body">
         <div class="update-version-row">
-          <span class="badge-subtle" id="update-version-badge">当前版本 v1.2.6</span>
+          <span class="badge-subtle" id="update-version-badge">当前版本 v1.2.7</span>
           <span class="muted-xs" id="update-published-at"></span>
         </div>
         <div class="update-status-banner" id="update-status-banner">正在连接 GitHub 检查最新版本...</div>

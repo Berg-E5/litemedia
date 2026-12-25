@@ -7,7 +7,7 @@ import { listPlatforms } from './adapters/registry.js';
 import { PLATFORM_RULES } from './config/platformRules.js';
 import { accountService } from './services/accountService.js';
 import { rewriteForPlatforms } from './services/aiService.js';
-import { isFfmpegAvailable, mixBgmIntoVideo } from './services/audioMixService.js';
+import { createSlideshowVideo, isFfmpegAvailable, mixBgmIntoVideo } from './services/audioMixService.js';
 import { eventBus } from './services/eventBus.js';
 import {
   deleteLocalMusic,
@@ -270,6 +270,27 @@ app.post('/api/media/mix-bgm', async (req, res) => {
       originalVolume: body.originalVolume,
       bgmVolume: body.bgmVolume,
       loopBgm: body.loopBgm !== false,
+      fadeOut: body.fadeOut !== false
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ---- 图集 + 背景音乐一键合成轮播短视频（MP4，全平台通用）----
+app.post('/api/media/images-to-video', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await createSlideshowVideo({
+      imagePaths: body.imagePaths,
+      title: body.title,
+      music: body.music,
+      aspect: body.aspect,
+      durationPerImage: body.durationPerImage,
+      transition: body.transition,
+      bgMode: body.bgMode,
+      bgmVolume: body.bgmVolume,
       fadeOut: body.fadeOut !== false
     });
     res.json(result);
