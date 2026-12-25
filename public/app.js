@@ -52,7 +52,7 @@ const PLATFORM_TITLE_LIMITS = {
 
 const state = {
   view: 'dashboard',
-  appVersion: '1.2.7',
+  appVersion: '1.2.8',
   updateState: null,
   platforms: [],
   platformRules: {},
@@ -2597,10 +2597,16 @@ function bindEvents() {
       audioEl.removeAttribute('src');
     }
 
+    const excludeDouyin = document.getElementById('slideshow-exclude-douyin')?.checked !== false;
+    const toPubBtn = document.getElementById('btn-slideshow-to-publish');
+    if (toPubBtn) {
+      toPubBtn.textContent = excludeDouyin
+        ? '🚀 载入到「发视频」（自动排除抖音）'
+        : '🚀 载入到「发视频」一键分发全平台';
+    }
     const previewWrap = document.getElementById('slideshow-preview-wrap');
     const player = document.getElementById('slideshow-result-player');
     const metaEl = document.getElementById('slideshow-result-meta');
-    const toPubBtn = document.getElementById('btn-slideshow-to-publish');
     const runBtn = document.getElementById('btn-run-slideshow');
     if (slideshowState.result && slideshowState.result.videoUrl) {
       const r = slideshowState.result;
@@ -2999,6 +3005,9 @@ function bindEvents() {
   document.getElementById('slideshow-bgm-vol').addEventListener('input', (e) => {
     document.getElementById('slideshow-bgm-vol-val').textContent = `${e.target.value}%`;
   });
+  document.getElementById('slideshow-exclude-douyin').addEventListener('change', () => {
+    renderSlideshowModal();
+  });
 
   document.getElementById('btn-run-slideshow').addEventListener('click', async () => {
     const imgs = (state.imageDraft.images || []).map((i) => i.path).filter(Boolean);
@@ -3037,6 +3046,8 @@ function bindEvents() {
     const r = slideshowState.result;
     if (!r || !r.videoPath) return;
 
+    const excludeDouyin = document.getElementById('slideshow-exclude-douyin')?.checked !== false;
+
     // 完整携带图文的标题、简介、话题和平台独立文案，并清除抖音/TikTok单独配乐防双重BGM
     const clonedOverrides = JSON.parse(JSON.stringify(state.imageDraft.platformOverrides || {}));
     if (clonedOverrides.douyin?.music) delete clonedOverrides.douyin.music;
@@ -3050,6 +3061,21 @@ function bindEvents() {
       ratioLabel: r.aspect || (orientation === 'landscape' ? '16:9' : '9:16')
     };
 
+    let targetPlatforms = computeDefaultTargetPlatforms('video', videoMeta);
+    if (excludeDouyin) {
+      targetPlatforms = targetPlatforms.filter((pid) => pid !== 'douyin');
+      // 自动把原「发图文」的目标平台收窄为仅抖音，并保留抖音原生选歌，避免两边重复发
+      state.imageDraft.targetPlatforms = ['douyin'];
+      state.imageDraft.targetPlatformsCustomized = true;
+      if (slideshowState.music && !state.imageDraft.platformOverrides?.douyin?.music) {
+        state.imageDraft.platformOverrides = state.imageDraft.platformOverrides || {};
+        state.imageDraft.platformOverrides.douyin = {
+          ...(state.imageDraft.platformOverrides.douyin || {}),
+          music: { ...slideshowState.music }
+        };
+      }
+    }
+
     const newItem = createEmptyPublishItem(state.settings.platformPreferences);
     newItem.title = state.imageDraft.title || '';
     newItem.description = state.imageDraft.description || '';
@@ -3059,7 +3085,8 @@ function bindEvents() {
     newItem.videoUrl = r.videoUrl;
     newItem.mixedBgmTitle = r.bgmTitle || '';
     newItem.videoMeta = videoMeta;
-    newItem.targetPlatforms = computeDefaultTargetPlatforms('video', videoMeta);
+    newItem.targetPlatforms = targetPlatforms;
+    newItem.targetPlatformsCustomized = true;
     newItem.platformOverrides = clonedOverrides;
     // 默认用第一张图作为封面（若尚未设置封面）
     if (state.imageDraft.coverPath) {
@@ -3080,8 +3107,16 @@ function bindEvents() {
 
     closeSlideshowModal();
     state.contentType = 'video';
+    if (excludeDouyin && targetPlatforms.length > 0 && state.activeRightPlatform === 'douyin') {
+      state.activeRightPlatform = targetPlatforms[0];
+    }
     renderPublishStudio();
-    toast('🚀 已载入「发视频」工作台（已携带标题/简介/话题并按画面比例匹配全平台），可直接点击立即发布！', 'success');
+    toast(
+      excludeDouyin
+        ? '🚀 轮播视频已载入「发视频」（已自动排除抖音）；原「发图文」已自动设为仅发抖音原生图文+配乐，互不重复！'
+        : '🚀 已载入「发视频」工作台（已携带标题/简介/话题并按画面比例匹配全平台），可直接点击立即发布！',
+      'success'
+    );
   });
 
   document.getElementById('bgm-mix-modal-close').addEventListener('click', closeBgmMixModal);
